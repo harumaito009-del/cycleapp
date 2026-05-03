@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BIKE HANGAR</title>
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+    <script src="./script.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="phone" aria-label="BIKE HANGAR prototype">
+        <div class="status-bar">
+          <span>9:41</span>
+          <span>bike garage</span>
+          <span class="status-icons">LTE 100%</span>
+        </div>
+
+        <section class="screen active" data-screen="garage" aria-label="Garage screen">
+          <header class="topbar">
+            <div>
+              <h1>BIKE HANGAR</h1>
+              <p>Garage Status</p>
+            </div>
+            <div class="icon-row">
+              <button class="icon-button" aria-label="Notifications"><i data-lucide="bell"></i></button>
+              <button class="icon-button" aria-label="Filter bikes"><i data-lucide="sliders-horizontal"></i></button>
+            </div>
+          </header>
+
+          <div class="summary-grid">
+            <article class="metric-card">
+              <span>READY bikes</span>
+              <strong class="green">3</strong>
+            </article>
+            <article class="metric-card">
+              <span>Due today</span>
+              <strong class="red">2</strong>
+            </article>
+            <article class="metric-card">
+              <span>Scheduled</span>
+              <strong class="blue">1</strong>
+            </article>
+          </div>
+
+          <button class="alert-card nav-target" data-target="maintenance">
+            <i data-lucide="triangle-alert"></i>
+            <span>
+              <b>Chain lubrication is overdue</b>
+              <small>ROAD-01 / 214 km past limit</small>
+            </span>
+            <i data-lucide="chevron-right"></i>
+          </button>
+
+          <h2>Bike Fleet</h2>
+          <div class="bike-list">
+            <button class="bike-card nav-target" data-target="detail">
+              <img src="https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=420&q=85" alt="Road bike" />
+              <div class="bike-copy">
+                <h3>ROAD-01</h3>
+                <p>STATUS: <span class="green">READY</span></p>
+                <strong>12,430 km</strong>
+                <small>Next check: Chain Lube in 42 km</small>
+              </div>
+              <div class="score-ring good" style="--score: 87"><span>87</span></div>
+            </button>
+
+            <button class="bike-card nav-target" data-target="detail">
+              <img src="https://images.unsplash.com/photo-1507035895480-2b3156c31fc8?auto=format&fit=crop&w=420&q=85" alt="Gravel bike" />
+              <span class="badge warn">1</span>
+              <div class="bike-copy">
+                <h3>GRAVEL-02</h3>
+                <p>STATUS: <span class="amber">CHECK</span></p>
+                <strong>6,210 km</strong>
+                <small>Tire Check in 120 km</small>
+              </div>
+              <div class="score-ring check" style="--score: 72"><span>72</span></div>
+            </button>
+
+            <button class="bike-card nav-target" data-target="detail">
+              <img src="https://images.unsplash.com/photo-1571068316344-75bc76f77890?auto=format&fit=crop&w=420&q=85" alt="Mountain bike" />
+              <span class="badge danger">2</span>
+              <div class="bike-copy">
+                <h3>MTB-03</h3>
+                <p>STATUS: <span class="orange">WARNING</span></p>
+                <strong>3,980 km</strong>
+                <small>Brake Pad in 30 km</small>
+              </div>
+              <div class="score-ring danger" style="--score: 58"><span>58</span></div>
+            </button>
+          </div>
+        </section>
+
+        <section class="screen" data-screen="detail" aria-label="Bike detail screen">
+          <header class="topbar compact">
+            <button class="icon-button nav-target" data-target="garage" aria-label="Back"><i data-lucide="arrow-left"></i></button>
+            <h1>ROAD-01</h1>
+            <button class="icon-button" aria-label="Edit bike"><i data-lucide="square-pen"></i></button>
+          </header>
+
+          <img class="hero-bike" src="https://images.unsplash.com/photo-1485965120184-e220f721d03e?auto=format&fit=crop&w=720&q=90" alt="Road bike in garage" />
+
+          <div class="bike-detail-head">
+            <div>
+              <span>SPECIALIZED</span>
+              <h2>TARMAC SL7</h2>
+              <dl class="stats-row">
+                <div><dt>Total distance</dt><dd>12,430 km</dd></div>
+                <div><dt>Ride time</dt><dd>456 h</dd></div>
+              </dl>
+            </div>
+            <div class="score-ring large good" style="--score: 87"><span>87</span><small>READY</small></div>
+          </div>
+
+          <h2>Component Status</h2>
+          <div class="component-list">
+            <div class="component-row"><span>Chain</span><meter min="0" max="100" value="78"></meter><b class="amber">SOON</b></div>
+            <div class="component-row"><span>Brake front</span><meter min="0" max="100" value="92"></meter><b class="green">GOOD</b></div>
+            <div class="component-row"><span>Brake rear</span><meter min="0" max="100" value="88"></meter><b class="green">GOOD</b></div>
+            <div class="component-row"><span>Tire front</span><meter class="warn-meter" min="0" max="100" value="65"></meter><b class="amber">CHECK</b></div>
+            <div class="component-row"><span>Tire rear</span><meter class="warn-meter" min="0" max="100" value="55"></meter><b class="amber">CHECK</b></div>
+            <div class="component-row"><span>Wheel</span><meter min="0" max="100" value="81"></meter><b class="green">GOOD</b></div>
+            <div class="component-row"><span>Drivetrain</span><meter min="0" max="100" value="74"></meter><b class="amber">SOON</b></div>
+            <div class="component-row"><span>Light</span><meter min="0" max="100" value="96"></meter><b class="green">GOOD</b></div>
+          </div>
+        </section>
+
+        <section class="screen" data-screen="rides" aria-label="Ride log screen">
+          <header class="topbar">
+            <div>
+              <h1>RIDE LOG</h1>
+            </div>
+            <div class="icon-row">
+              <button class="icon-button" aria-label="Search rides"><i data-lucide="search"></i></button>
+              <button class="icon-button" aria-label="Filter rides"><i data-lucide="sliders-horizontal"></i></button>
+            </div>
+          </header>
+
+          <div class="chip-row">
+            <button class="chip active">All</button>
+            <button class="chip">This bike</button>
+            <button class="chip">Rain</button>
+            <button class="chip">Needs check</button>
+          </div>
+
+          <div class="ride-list">
+            <article class="ride-card">
+              <time>2024/05/18</time>
+              <h3>ROAD-01</h3>
+              <div class="ride-stats"><strong>42.1 km</strong><span>1h 48m</span><span>620 m</span></div>
+              <div class="tag-row"><span class="tag blue">Rain</span><span class="tag">Long ride</span></div>
+              <i data-lucide="cloud-rain"></i>
+            </article>
+            <article class="ride-card">
+              <time>2024/05/12</time>
+              <h3>ROAD-01</h3>
+              <div class="ride-stats"><strong>68.3 km</strong><span>2h 35m</span><span>1,120 m</span></div>
+              <div class="tag-row"><span class="tag blue">Hill climb</span><span class="tag">Healthy</span></div>
+              <i data-lucide="mountain"></i>
+            </article>
+            <article class="ride-card">
+              <time>2024/04/28</time>
+              <h3>MTB-03</h3>
+              <div class="ride-stats"><strong>18.7 km</strong><span>1h 05m</span><span>300 m</span></div>
+              <div class="tag-row"><span class="tag">Trail</span><span class="tag orange">Mud</span></div>
+              <i data-lucide="route"></i>
+            </article>
+            <article class="ride-card">
+              <time>2024/04/21</time>
+              <h3>ROAD-01</h3>
+              <div class="ride-stats"><strong>55.2 km</strong><span>2h 10m</span><span>750 m</span></div>
+              <div class="tag-row"><span class="tag">Long ride</span></div>
+              <i data-lucide="refresh-cw"></i>
+            </article>
+          </div>
+          <button class="fab nav-target" data-target="entry" aria-label="Add ride"><i data-lucide="plus"></i></button>
+        </section>
+
+        <section class="screen" data-screen="entry" aria-label="Ride entry screen">
+          <header class="topbar compact">
+            <button class="icon-button nav-target" data-target="rides" aria-label="Back"><i data-lucide="arrow-left"></i></button>
+            <h1>RIDE ENTRY</h1>
+            <button class="icon-button" aria-label="Save ride"><i data-lucide="check"></i></button>
+          </header>
+
+          <form class="entry-form">
+            <label>Bike<select><option>ROAD-01</option><option>GRAVEL-02</option><option>MTB-03</option></select></label>
+            <label>Ride date<input type="date" value="2024-05-20" /></label>
+            <div class="input-pair">
+              <label>Distance<input type="number" value="45.6" /></label>
+              <label>Unit<input value="km" /></label>
+            </div>
+            <label>Ride time<input value="1h 50m" /></label>
+            <label>Elevation<input value="620 m" /></label>
+            <label>Ride title<input value="Morning ride" /></label>
+            <span class="form-caption">Conditions</span>
+            <div class="condition-grid">
+              <button type="button" class="condition active">Rain</button>
+              <button type="button" class="condition">Mud</button>
+              <button type="button" class="condition">Gravel</button>
+              <button type="button" class="condition">Slippery</button>
+              <button type="button" class="condition active">Long ride</button>
+              <button type="button" class="condition">Hill climb</button>
+              <button type="button" class="condition">Downhill</button>
+              <button type="button" class="condition">Noise</button>
+              <button type="button" class="condition">Wind</button>
+              <button type="button" class="condition">Brake feel</button>
+            </div>
+            <label>Memo<textarea>Chain sounded dry while climbing.</textarea></label>
+            <button class="primary-action" type="button">Save</button>
+          </form>
+        </section>
+
+        <section class="screen" data-screen="maintenance" aria-label="Maintenance screen">
+          <header class="topbar">
+            <div>
+              <h1>MAINTENANCE</h1>
+            </div>
+            <div class="icon-row">
+              <button class="icon-button" aria-label="Notifications"><i data-lucide="bell"></i></button>
+              <button class="icon-button" aria-label="Filter maintenance"><i data-lucide="sliders-horizontal"></i></button>
+            </div>
+          </header>
+
+          <div class="chip-row">
+            <button class="chip active">All</button>
+            <button class="chip">My bike</button>
+          </div>
+
+          <div class="maintenance-list">
+            <h2 class="section-title red">URGENT</h2>
+            <article class="task-card urgent">
+              <i data-lucide="flame"></i>
+              <div><h3>Chain lubrication</h3><p>ROAD-01 / OVERDUE</p><small>214 km past limit</small></div>
+              <button class="icon-button" aria-label="Task details"><i data-lucide="circle-alert"></i></button>
+            </article>
+
+            <h2 class="section-title amber">DUE SOON</h2>
+            <article class="task-card soon">
+              <i data-lucide="triangle-alert"></i>
+              <div><h3>Tire check</h3><p>ROAD-01 / in 120 km</p><small>Previous: 1,380 km ago</small></div>
+              <button class="icon-button" aria-label="Task details"><i data-lucide="circle-alert"></i></button>
+            </article>
+
+            <h2 class="section-title blue">SCHEDULED</h2>
+            <article class="task-card scheduled">
+              <i data-lucide="calendar-check"></i>
+              <div><h3>Brake oil replacement</h3><p>GRAVEL-02 / in 580 km</p><small>Previous: 1,920 km ago</small></div>
+              <button class="icon-button" aria-label="Open calendar"><i data-lucide="calendar-days"></i></button>
+            </article>
+
+            <h2 class="section-title green">COMPLETED RECENTLY</h2>
+            <article class="task-card done">
+              <i data-lucide="badge-check"></i>
+              <div><h3>Chain lube</h3><p>ROAD-01 / 2024/05/10</p><small>Previous: 256 km ago</small></div>
+              <button class="icon-button" aria-label="Completed"><i data-lucide="circle-check"></i></button>
+            </article>
+          </div>
+        </section>
+
+        <nav class="bottom-nav" aria-label="Primary">
+          <button class="nav-button active" data-target="garage"><i data-lucide="warehouse"></i><span>Garage</span></button>
+          <button class="nav-button" data-target="rides"><i data-lucide="bike"></i><span>Rides</span></button>
+          <button class="nav-button" data-target="maintenance"><i data-lucide="wrench"></i><span>Maintenance</span></button>
+          <button class="nav-button" data-target="memos"><i data-lucide="notebook-tabs"></i><span>Memos</span></button>
+          <button class="nav-button" data-target="settings"><i data-lucide="settings"></i><span>Settings</span></button>
+        </nav>
+      </section>
+    </main>
+  </body>
+</html>
