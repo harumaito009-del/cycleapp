@@ -1,0 +1,5702 @@
+const DEFAULT_BIKE_IMAGE = "./assets/bikes/new-road-pro.png";
+const EMPTY_BIKE_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23050d14'/%3E%3Cstop offset='1' stop-color='%23132332'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='540' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%2329455b' stroke-width='2' opacity='.45'%3E%3Cpath d='M0 420h960M0 300h960M0 180h960M160 0v540M320 0v540M480 0v540M640 0v540M800 0v540'/%3E%3C/g%3E%3Cpath d='M270 350h145l85-110 120 110h70' stroke='%235f7f9b' stroke-width='16' stroke-linecap='round' stroke-linejoin='round' fill='none' opacity='.55'/%3E%3Ccircle cx='250' cy='350' r='68' fill='none' stroke='%235f7f9b' stroke-width='14' opacity='.45'/%3E%3Ccircle cx='710' cy='350' r='68' fill='none' stroke='%235f7f9b' stroke-width='14' opacity='.45'/%3E%3C/svg%3E";
+const OLD_NEW_ROAD_IMAGE = "https://images.unsplash.com/photo-1485965120184-e220f721d03e";
+const NEW_ROAD_IMAGE = "./assets/bikes/new-road-pro.png";
+const BIKE_IMAGES = {
+  "new-road": "./assets/bikes/new-road-pro.png",
+  "aero-rs": "./assets/bikes/aero-rs.png",
+  "climb-sl": "./assets/bikes/climb-sl.png",
+};
+const bikes = {
+  "new-road": {
+    name: "NEW ROAD PRO",
+    type: "ロード",
+    role: "メインバイク",
+    roleClass: "blue",
+    image: DEFAULT_BIKE_IMAGE,
+    status: "良好",
+    statusClass: "good",
+    monthlyDistance: "214",
+    distance: "5,246",
+    hours: "265",
+    next: "チェーン注油",
+    nextSub: "あと 154 km",
+    yearlyCost: "¥30,640",
+    costPerKm: "¥5.86",
+    recentCost: "¥3,200",
+    topParts: [["チェーン", "¥8,460"], ["ブレーキ", "¥6,780"], ["タイヤ", "¥12,400"]],
+  },
+  "aero-rs": {
+    name: "AERO RS",
+    type: "ロード",
+    role: "サブバイク",
+    roleClass: "green",
+    image: BIKE_IMAGES["aero-rs"],
+    status: "注意",
+    statusClass: "warn",
+    monthlyDistance: "168",
+    distance: "3,214",
+    hours: "158",
+    next: "ブレーキ点検",
+    nextSub: "あと 320 km",
+    yearlyCost: "¥18,420",
+    costPerKm: "¥5.73",
+    recentCost: "¥4,600",
+    topParts: [["ブレーキ", "¥7,200"], ["タイヤ", "¥5,880"], ["チェーン", "¥3,640"]],
+  },
+  "climb-sl": {
+    name: "CLIMB SL",
+    type: "ロード",
+    role: "サブバイク",
+    roleClass: "muted",
+    image: BIKE_IMAGES["climb-sl"],
+    status: "要確認",
+    statusClass: "check",
+    monthlyDistance: "86",
+    distance: "1,128",
+    hours: "74",
+    next: "タイヤ交換",
+    nextSub: "優先確認",
+    yearlyCost: "¥12,760",
+    costPerKm: "¥11.31",
+    recentCost: "¥2,800",
+    topParts: [["タイヤ", "¥6,540"], ["スプロケット", "¥2,600"], ["ブレーキ", "¥2,180"]],
+  },
+};
+
+let bikeOrder = ["new-road", "aero-rs", "climb-sl"];
+
+const maintenanceCycles = {
+  lube: 150,
+  chain: 3000,
+  brake: 500,
+  tire: 5000,
+  cable: 4000,
+  sprocket: 8000,
+};
+
+const MAINTENANCE_STATUS_ORDER = ["needs_service", "pending_check", "snoozed", "checked_ok", "completed"];
+const MAINTENANCE_STATUS_META = {
+  needs_service: { label: "要整備", icon: "wrench", className: "needs-service" },
+  pending_check: { label: "要確認", icon: "search-check", className: "pending-check" },
+  snoozed: { label: "延期中", icon: "clock-3", className: "snoozed" },
+  checked_ok: { label: "確認済み", icon: "shield-check", className: "checked-ok" },
+  completed: { label: "整備済み", icon: "circle-check", className: "completed" },
+};
+const DEFAULT_MAINTENANCE_ITEMS = [
+  {
+    id: "chain-replace",
+    bikeId: "new-road",
+    part: "chain",
+    title: "チェーン交換",
+    triggerType: "distance",
+    dueKm: 5000,
+    currentKm: 5246,
+    status: "pending_check",
+    checkedAt: null,
+    nextCheckKm: null,
+    nextCheckDate: null,
+    snoozedUntil: null,
+    snoozedUntilKm: null,
+    completedAt: null,
+    note: "",
+    intervalKm: 5000,
+    lastNotifiedAt: null,
+  },
+  {
+    id: "brake-pad-check",
+    bikeId: "aero-rs",
+    part: "brake",
+    title: "ブレーキパッド確認",
+    triggerType: "distance",
+    dueKm: 3534,
+    currentKm: 3214,
+    status: "pending_check",
+    checkedAt: null,
+    nextCheckKm: null,
+    nextCheckDate: null,
+    snoozedUntil: null,
+    snoozedUntilKm: null,
+    completedAt: null,
+    note: "",
+    intervalKm: 500,
+    lastNotifiedAt: null,
+  },
+  {
+    id: "tire-check",
+    bikeId: "climb-sl",
+    part: "tire",
+    title: "タイヤ確認",
+    triggerType: "distance",
+    dueKm: 1282,
+    currentKm: 1128,
+    status: "snoozed",
+    checkedAt: null,
+    nextCheckKm: null,
+    nextCheckDate: null,
+    snoozedUntil: todayISO(7),
+    snoozedUntilKm: null,
+    completedAt: null,
+    note: "次の週末に確認",
+    intervalKm: 5000,
+    lastNotifiedAt: null,
+  },
+  {
+    id: "chain-lube",
+    bikeId: "new-road",
+    part: "chain",
+    title: "チェーン洗浄・注油",
+    triggerType: "distance",
+    dueKm: 5400,
+    currentKm: 5246,
+    status: "checked_ok",
+    checkedAt: todayISO(-1),
+    nextCheckKm: 5400,
+    nextCheckDate: null,
+    snoozedUntil: null,
+    snoozedUntilKm: null,
+    completedAt: null,
+    note: "異音なし",
+    intervalKm: 150,
+    lastNotifiedAt: null,
+  },
+  {
+    id: "brake-adjust-history",
+    bikeId: "new-road",
+    part: "brake",
+    title: "ブレーキ調整",
+    triggerType: "date",
+    dueKm: null,
+    currentKm: 5246,
+    status: "completed",
+    checkedAt: null,
+    nextCheckKm: null,
+    nextCheckDate: "2026-06-05",
+    snoozedUntil: null,
+    snoozedUntilKm: null,
+    completedAt: "2026-05-05",
+    note: "状態良好",
+    intervalKm: 500,
+    lastNotifiedAt: null,
+  },
+];
+const DEFAULT_MAINTENANCE_HISTORY = [
+  { id: "hist-brake-20260505", bikeId: "new-road", bikeName: "NEW ROAD PRO", part: "brake", title: "ブレーキ調整", date: "2026-05-05", note: "状態良好", cost: { originalAmount: 0, originalCurrency: "JPY", baseAmountJPY: 0, exchangeRateToJPY: 1, date: "2026-05-05" } },
+];
+const RIDE_CHECK_RECOMMENDATIONS = {
+  雨: ["チェーン洗浄", "ブレーキ確認", "タイヤ確認"],
+  泥: ["洗車", "駆動系洗浄", "ブレーキ確認", "異音確認"],
+  砂利: ["タイヤ傷確認", "ブレーキ確認", "異音確認"],
+  高強度: ["チェーン確認", "変速確認", "ボルト緩み確認"],
+  ロングライド: ["タイヤ確認", "ブレーキ確認", "チェーン注油"],
+  レース: ["駆動系確認", "ブレーキ確認", "消耗品確認"],
+  強風: ["ホイール確認", "ブレーキ確認", "ボルト緩み確認"],
+};
+
+const DEFAULT_RIDES_DATA = [
+  { id: "ride-20250518", bikeId: "new-road", date: "2025-05-18", title: "朝のロングライド", distanceKm: 92.4, duration: "3:42:18", averageSpeedKmh: 24.9, elevationM: 1256, weather: "sun", road: "dry", intensity: "long", location: "奥多摩", tags: ["晴れ", "ロングライド"], memo: "補給のタイミングがよく、後半まで脚が残った。", maintenanceImpact: "長距離走行。チェーン注油とタイヤ摩耗を確認。", maintenanceImpactScore: 2 },
+  { id: "ride-20250514", bikeId: "new-road", date: "2025-05-14", title: "ヒルクライム練", distanceKm: 56.7, duration: "2:15:44", averageSpeedKmh: 25.1, elevationM: 1842, weather: "sun", road: "dry", intensity: "hard", location: "都民の森", tags: ["高強度", "登坂"], memo: "インターバル多め。ブレーキの鳴きはなし。", maintenanceImpact: "高負荷。ボルト緩みと変速の確認推奨。", maintenanceImpactScore: 3 },
+  { id: "ride-20250511", bikeId: "aero-rs", date: "2025-05-11", title: "グラベルアドベンチャー", distanceKm: 64.3, duration: "2:48:07", averageSpeedKmh: 22.9, elevationM: 987, weather: "wind", road: "gravel", intensity: "long", location: "多摩川河川敷", tags: ["砂利", "強風"], memo: "砂利区間が長く、タイヤに小傷あり。", maintenanceImpact: "砂利走行。タイヤ傷、ブレーキ、異音を確認。", maintenanceImpactScore: 4 },
+  { id: "ride-20250507", bikeId: "climb-sl", date: "2025-05-07", title: "リカバリーライド", distanceKm: 32.1, duration: "1:21:36", averageSpeedKmh: 23.6, elevationM: 312, weather: "sun", road: "dry", intensity: "easy", location: "荒川", tags: ["平地"], memo: "軽め。状態良好。", maintenanceImpact: "", maintenanceImpactScore: 0 },
+  { id: "ride-20250503", bikeId: "new-road", date: "2025-05-03", title: "雨の耐久ライド", distanceKm: 78.0, duration: "3:28:59", averageSpeedKmh: 22.4, elevationM: 654, weather: "rain", road: "dry", intensity: "hard", location: "三浦半島", tags: ["雨", "高強度"], memo: "後半に雨。帰宅後に拭き上げ済み。", maintenanceImpact: "雨天走行。チェーン洗浄、注油、ブレーキ確認。", maintenanceImpactScore: 5 },
+  { id: "ride-20250427", bikeId: "aero-rs", date: "2025-04-27", title: "林道ライド", distanceKm: 45.2, duration: "2:03:11", averageSpeedKmh: 22.0, elevationM: 728, weather: "wind", road: "mud", intensity: "easy", location: "飯能", tags: ["泥", "強風"], memo: "泥はね多め。ダウンチューブ周りに汚れ。", maintenanceImpact: "泥汚れ。洗車、駆動系洗浄、ブレーキ確認。", maintenanceImpactScore: 5 },
+];
+
+const DEFAULT_BIKE_INFO = {
+  "new-road": {
+    id: "new-road", brand: "Specialized", model: "Tarmac SL7", year: 2024, category: "road",
+    color: "Matte Black", purchaseDate: "2024-03-12", purchasePriceJPY: 480000,
+    frameMaterial: "carbon", mainUse: "long_ride", memo: "レース・ロングライド用",
+  },
+  "aero-rs": {
+    id: "aero-rs", brand: "Canyon", model: "Aeroad CF", year: 2023, category: "road",
+    color: "Deep Blue", purchaseDate: "2023-09-22", purchasePriceJPY: 420000,
+    frameMaterial: "carbon", mainUse: "race", memo: "高速巡航用",
+  },
+  "climb-sl": {
+    id: "climb-sl", brand: "Giant", model: "TCR Advanced", year: 2022, category: "road",
+    color: "Silver", purchaseDate: "2022-06-18", purchasePriceJPY: 280000,
+    frameMaterial: "carbon", mainUse: "hill_climb", memo: "軽量クライム用",
+  },
+};
+
+const COMPONENT_TYPES = [
+  ["chain", "チェーン", "link-2", 3000],
+  ["brake", "ブレーキ", "disc-3", 500],
+  ["tire", "タイヤ", "circle-dot", 5000],
+  ["sprocket", "スプロケット", "settings-2", 8000],
+  ["cable", "ワイヤー", "cable", 4000],
+];
+
+const PART_CATEGORY_META = {
+  drivetrain: "ドライブトレイン",
+  wheel: "ホイール",
+  brake: "ブレーキ",
+  cockpit: "コックピット",
+};
+const PART_CATEGORY_ICON = {
+  drivetrain: "settings-2",
+  wheel: "circle-dot",
+  brake: "disc-3",
+  cockpit: "armchair",
+};
+const PART_STATUS_META = {
+  good: { label: "良好", className: "good", icon: "check-circle" },
+  needs_check: { label: "要確認", className: "needs-check", icon: "search-check" },
+  caution: { label: "注意", className: "caution", icon: "alert-triangle" },
+  replacement_candidate: { label: "交換目安超過", className: "replacement", icon: "circle-alert" },
+  needs_service: { label: "要交換", className: "needs-service", icon: "circle-alert" },
+};
+const DETAIL_PARTS = [
+  {
+    id: "chain",
+    category: "drivetrain",
+    name: "チェーン",
+    brand: "Shimano",
+    grade: "Ultegra",
+    model: "Ultegra 12s",
+    status: "needs_check",
+    usageDistanceKm: 2246,
+    nextAction: "あと154 kmで注油",
+    remainingLabel: "あと154 km",
+    lastService: "前回注油 154 km前",
+    actionType: "注油記録",
+    icon: "link-2",
+    installDate: "2026-03-10",
+    replacementTarget: "3,000 km",
+    memo: "",
+  },
+  {
+    id: "sprocket",
+    category: "drivetrain",
+    name: "スプロケット",
+    brand: "Shimano",
+    grade: "Ultegra",
+    model: "CS-R8100 11-30T",
+    status: "good",
+    usageDistanceKm: 2460,
+    nextAction: "次回点検まで540 km",
+    remainingLabel: "あと540 km",
+    lastService: "前回点検 2026/04/22",
+    actionType: "点検記録",
+    icon: "settings-2",
+    installDate: "2026-03-10",
+    replacementTarget: "8,000 km",
+    memo: "",
+  },
+  {
+    id: "tire",
+    category: "wheel",
+    name: "タイヤ",
+    brand: "Continental",
+    grade: "GP Series",
+    model: "GP5000",
+    status: "caution",
+    usageDistanceKm: 3820,
+    nextAction: "後輪の摩耗チェック",
+    remainingLabel: "摩耗チェック",
+    lastService: "前回点検 82日前",
+    actionType: "点検記録",
+    icon: "circle",
+    installDate: "2026-02-18",
+    replacementTarget: "5,000 km",
+    memo: "",
+  },
+  {
+    id: "wheel",
+    category: "wheel",
+    name: "ホイール",
+    brand: "Roval",
+    grade: "Rapide",
+    model: "CLX",
+    status: "good",
+    usageDistanceKm: 5246,
+    nextAction: "振れ確認は次回点検でOK",
+    remainingLabel: "次回点検",
+    lastService: "前回点検 2026/04/10",
+    actionType: "点検記録",
+    icon: "circle-dot",
+    installDate: "2025-11-03",
+    replacementTarget: "点検ごと",
+    memo: "",
+  },
+  {
+    id: "brake-pad",
+    category: "brake",
+    name: "ブレーキパッド",
+    brand: "Regal",
+    grade: "ProStone",
+    model: "GX",
+    status: "needs_check",
+    usageDistanceKm: 2120,
+    nextAction: "あと240 kmで点検",
+    remainingLabel: "あと240 km",
+    lastService: "前回交換 2026/03/10",
+    actionType: "点検記録",
+    icon: "disc-3",
+    installDate: "2026-03-10",
+    replacementTarget: "2,500 km",
+    memo: "",
+  },
+  {
+    id: "crank",
+    category: "drivetrain",
+    name: "クランク",
+    brand: "Shimano",
+    grade: "Ultegra",
+    model: "FC-R8100 172.5mm",
+    status: "replacement_candidate",
+    usageDistanceKm: 5246,
+    nextAction: "あと230 kmで状態確認",
+    remainingLabel: "あと230 km",
+    lastService: "前回点検 2026/05/01",
+    actionType: "点検記録",
+    icon: "settings-2",
+    installDate: "2025-11-03",
+    replacementTarget: "状態判断",
+    memo: "",
+  },
+  {
+    id: "saddle",
+    category: "cockpit",
+    name: "サドル",
+    brand: "Specialized",
+    grade: "Body Geometry",
+    model: "Power Comp",
+    status: "replacement_candidate",
+    usageDistanceKm: 5246,
+    nextAction: "表皮とレールの状態確認",
+    remainingLabel: "状態確認",
+    lastService: "前回点検 2026/02/18",
+    actionType: "点検記録",
+    icon: "armchair",
+    installDate: "2025-11-03",
+    replacementTarget: "状態判断",
+    memo: "",
+  },
+  {
+    id: "rear-derailleur",
+    category: "drivetrain",
+    name: "リアディレイラー",
+    brand: "Shimano",
+    grade: "Ultegra",
+    model: "RD-R8150",
+    status: "good",
+    usageDistanceKm: 5246,
+    nextAction: "変速確認は次回点検でOK",
+    remainingLabel: "次回点検",
+    lastService: "前回点検 2026/04/28",
+    actionType: "点検記録",
+    icon: "git-branch",
+    installDate: "2025-11-03",
+    replacementTarget: "状態判断",
+    memo: "",
+  },
+  {
+    id: "rotor",
+    category: "brake",
+    name: "ディスクローター",
+    brand: "Shimano",
+    grade: "Ultegra",
+    model: "RT-CL800",
+    status: "good",
+    usageDistanceKm: 5246,
+    nextAction: "厚み確認は次回点検でOK",
+    remainingLabel: "次回点検",
+    lastService: "前回点検 2026/04/18",
+    actionType: "点検記録",
+    icon: "disc",
+    installDate: "2025-11-03",
+    replacementTarget: "状態判断",
+    memo: "",
+  },
+  {
+    id: "handlebar",
+    category: "cockpit",
+    name: "ハンドル",
+    brand: "Specialized",
+    grade: "Alloy",
+    model: "Compact Road",
+    status: "good",
+    usageDistanceKm: 5246,
+    nextAction: "ボルト緩み確認",
+    remainingLabel: "次回点検",
+    lastService: "前回点検 2026/05/01",
+    actionType: "点検記録",
+    icon: "panel-top",
+    installDate: "2025-11-03",
+    replacementTarget: "状態判断",
+    memo: "",
+  },
+];
+
+const DEFAULT_COMPONENT_STATUS = {
+  chain: "pending_check",
+  brake: "checked_ok",
+  tire: "snoozed",
+  sprocket: "checked_ok",
+  cable: "completed",
+};
+const INITIAL_DETAIL_PARTS = DETAIL_PARTS.map((part) => ({ ...part }));
+
+const costViews = {
+  all: {
+    title: "維持費",
+    lead: "全バイクの維持費を集計しています",
+    active: "全体",
+    yearlyLabel: "年間維持費（合計）",
+    yearly: "¥46,820",
+    perKm: "¥8.92 / km",
+    parts: [["チェーン", "¥8,460", "18", "link-2", "soon-meter"], ["ブレーキ", "¥11,780", "25", "disc-3", ""], ["タイヤ", "¥16,420", "35", "circle-dot", "soon-meter"], ["スプロケット", "¥6,560", "14", "settings-2", ""], ["ワイヤー", "¥3,600", "8", "cable", ""]],
+    total: "¥46,820",
+  },
+  "new-road": {
+    title: "NEW ROAD PRO の維持費",
+    lead: "NEW ROAD PRO 単体の維持費を表示しています",
+    active: "NEW ROAD PRO",
+    yearlyLabel: "年間維持費",
+    yearly: "¥30,640",
+    perKm: "¥5.86 / km",
+    parts: [["チェーン", "¥8,460", "28", "link-2", "soon-meter"], ["ブレーキ", "¥6,780", "22", "disc-3", ""], ["タイヤ", "¥12,400", "40", "circle-dot", "soon-meter"], ["スプロケット", "¥2,600", "8", "settings-2", ""], ["ワイヤー", "¥400", "2", "cable", ""]],
+    total: "¥30,640",
+  },
+  "aero-rs": {
+    title: "AERO RS の維持費",
+    lead: "AERO RS 単体の維持費を表示しています",
+    active: "AERO RS",
+    yearlyLabel: "年間維持費",
+    yearly: "¥18,420",
+    perKm: "¥5.73 / km",
+    parts: [["ブレーキ", "¥7,200", "39", "disc-3", ""], ["タイヤ", "¥5,880", "32", "circle-dot", "soon-meter"], ["チェーン", "¥3,640", "20", "link-2", ""], ["ワイヤー", "¥1,200", "7", "cable", ""], ["小物", "¥500", "2", "circle-dot", ""]],
+    total: "¥18,420",
+  },
+  "climb-sl": {
+    title: "CLIMB SL の維持費",
+    lead: "CLIMB SL 単体の維持費を表示しています",
+    active: "CLIMB SL",
+    yearlyLabel: "年間維持費",
+    yearly: "¥12,760",
+    perKm: "¥11.31 / km",
+    parts: [["タイヤ", "¥6,540", "51", "circle-dot", "soon-meter"], ["スプロケット", "¥2,600", "20", "settings-2", ""], ["ブレーキ", "¥2,180", "17", "disc-3", ""], ["チェーン", "¥1,040", "8", "link-2", ""], ["ワイヤー", "¥400", "4", "cable", ""]],
+    total: "¥12,760",
+  },
+};
+
+const COST_CATEGORIES = [
+  ["parts", "パーツ", "settings-2"],
+  ["labor", "工賃", "wrench"],
+  ["consumables", "消耗品", "droplet"],
+  ["tools", "工具", "hammer"],
+  ["accessories", "アクセサリー", "badge-plus"],
+  ["other", "その他", "circle-dot"],
+];
+const COST_PART_OPTIONS = [
+  ["chain", "チェーン"],
+  ["brake", "ブレーキ"],
+  ["tire", "タイヤ"],
+  ["sprocket", "スプロケット"],
+  ["cable", "ワイヤー"],
+  ["wheel", "ホイール"],
+  ["other", "その他"],
+];
+
+const storyboardScreens = [
+  { target: "garage", label: "1. ホーム" },
+  { target: "detail", label: "2. 自転車詳細" },
+  { target: "rides", label: "3. ライド履歴" },
+  { target: "entry", label: "4. ライド登録" },
+  { target: "maintenance", label: "5. 整備" },
+  { target: "costs", label: "6. 維持費" },
+];
+
+function bikeRoleClass(role) {
+  return role === "メインバイク" ? "blue" : "green";
+}
+
+function numberText(value) {
+  return String(value || "0").replace(/[^\d.]/g, "") || "0";
+}
+function optionalNumberText(value) {
+  return String(value ?? "").replace(/[^\d.]/g, "");
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+const UNIT_SETTINGS_KEY = "bikeGarageUnitSettings";
+const MAINTENANCE_ITEMS_KEY = "bikeGarageMaintenanceItems";
+const MAINTENANCE_HISTORY_KEY = "bikeGarageMaintenanceHistory";
+const NOTIFICATION_QUEUE_KEY = "bikeGarageNotificationQueue";
+const PREFERRED_BIKE_KEY = "bikeGaragePreferredBike";
+const BIKES_STORAGE_KEY = "bikeGarageBikes";
+const COMPONENT_STORAGE_KEY = "bikeGarageComponents";
+const PARTS_STORAGE_KEY = "bikeGarageParts";
+const RIDES_STORAGE_KEY = "bikeGarageRides";
+const COSTS_STORAGE_KEY = "bikeGarageCosts";
+const NOTIFICATION_SETTINGS_KEY = "bikeGarageNotificationSettings";
+const LAST_BACKUP_KEY = "bikeGarageLastBackupAt";
+const GARAGE_NAME_KEY = "bikeGarageName";
+const DEFAULT_GARAGE_NAME = "My Garage";
+const APP_STORAGE_KEYS = [
+  BIKES_STORAGE_KEY,
+  COMPONENT_STORAGE_KEY,
+  PARTS_STORAGE_KEY,
+  MAINTENANCE_ITEMS_KEY,
+  MAINTENANCE_HISTORY_KEY,
+  RIDES_STORAGE_KEY,
+  COSTS_STORAGE_KEY,
+  UNIT_SETTINGS_KEY,
+  NOTIFICATION_SETTINGS_KEY,
+  PREFERRED_BIKE_KEY,
+  GARAGE_NAME_KEY,
+  LAST_BACKUP_KEY,
+];
+const DEFAULT_UNIT_SETTINGS = {
+  distance: "km",
+  speed: "km/h",
+  weight: "kg",
+  currency: "JPY",
+  dateFormat: "YYYY/MM/DD",
+};
+const DEFAULT_NOTIFICATION_SETTINGS = {
+  maintenance: true,
+  checkRequest: true,
+  postRide: false,
+  notifyTime: "20:00",
+};
+const EXCHANGE_RATES_TO_JPY = { JPY: 1, USD: 155, EUR: 170 };
+const CURRENCY_SYMBOLS = { JPY: "¥", USD: "$", EUR: "€" };
+
+function kmToMile(value) { return value * 0.621371; }
+function mileToKm(value) { return value * 1.60934; }
+function kmhToMph(value) { return value * 0.621371; }
+function mphToKmh(value) { return value * 1.60934; }
+function kgToLb(value) { return value * 2.20462; }
+function lbToKg(value) { return value * 0.453592; }
+function jpyToCurrency(value, currency) { return value / (EXCHANGE_RATES_TO_JPY[currency] || 1); }
+function currencyToJpy(value, currency) { return value * (EXCHANGE_RATES_TO_JPY[currency] || 1); }
+function costRecord(originalAmount, originalCurrency = "JPY", date = new Date().toISOString().slice(0, 10)) {
+  return {
+    originalAmount,
+    originalCurrency,
+    baseAmountJPY: currencyToJpy(originalAmount, originalCurrency),
+    exchangeRateToJPY: EXCHANGE_RATES_TO_JPY[originalCurrency] || 1,
+    date,
+  };
+}
+function parseNumber(value) {
+  return Number(String(value || "0").replace(/[^\d.-]/g, "")) || 0;
+}
+function loadUnitSettings() {
+  try {
+    return { ...DEFAULT_UNIT_SETTINGS, ...JSON.parse(localStorage.getItem(UNIT_SETTINGS_KEY) || "{}") };
+  } catch {
+    return { ...DEFAULT_UNIT_SETTINGS };
+  }
+}
+function saveUnitSettings(settings) {
+  localStorage.setItem(UNIT_SETTINGS_KEY, JSON.stringify(settings));
+}
+function loadStoredList(key, fallback) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "null");
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function loadFromStorage(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+function saveToStorage(key, data) {
+  localStorage.setItem(key, JSON.stringify(data));
+}
+function loadStoredObject(key, fallback) {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(key) || "null");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function saveStoredList(key, value) {
+  saveToStorage(key, value);
+}
+function todayISO(offsetDays = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  return date.toISOString().slice(0, 10);
+}
+function statusLabel(status) {
+  return {
+    pending_check: "要確認",
+    checked_ok: "確認済み",
+    needs_service: "要整備",
+    completed: "整備済み",
+    snoozed: "延期中",
+  }[status] || "要確認";
+}
+function formatNumber(value, digits = 1) {
+  const fixed = Number(value).toFixed(digits);
+  return fixed.replace(/\.0$/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function formatDistance(valueKm, settings, digits = 1) {
+  const value = settings.distance === "mile" ? kmToMile(valueKm) : valueKm;
+  return `${formatNumber(value, digits)} ${settings.distance}`;
+}
+function formatSpeed(valueKmh, settings, digits = 1) {
+  const value = settings.speed === "mph" ? kmhToMph(valueKmh) : valueKmh;
+  return `${formatNumber(value, digits)} ${settings.speed}`;
+}
+function formatWeight(valueKg, settings, digits = 1) {
+  const value = settings.weight === "lb" ? kgToLb(valueKg) : valueKg;
+  return `${formatNumber(value, digits)} ${settings.weight}`;
+}
+function formatCurrency(valueJpy, settings, digits) {
+  const currency = settings.currency;
+  const value = jpyToCurrency(valueJpy, currency);
+  const decimals = digits ?? (currency === "JPY" ? 0 : 2);
+  return `${CURRENCY_SYMBOLS[currency] || ""}${formatNumber(value, decimals)}`;
+}
+function formatCostPerDistance(valueJpyPerKm, settings) {
+  const distanceFactor = settings.distance === "mile" ? 1.60934 : 1;
+  return `${formatCurrency(valueJpyPerKm * distanceFactor, settings, 2)} / ${settings.distance}`;
+}
+function formatDisplayDate(baseDate, format = "YYYY/MM/DD") {
+  const [year, month, day] = String(baseDate || "").replaceAll("/", "-").split("-");
+  if (!year || !month || !day) return baseDate || "";
+  if (format === "MM/DD/YYYY") return `${month}/${day}/${year}`;
+  if (format === "DD/MM/YYYY") return `${day}/${month}/${year}`;
+  return `${year}/${month}/${day}`;
+}
+
+function setupPhone(phone, initialTarget = "garage") {
+  const navButtons = [...phone.querySelectorAll(".nav-button")];
+  let currentBikeId = "new-road";
+  let toastTimer;
+  let themeMode = "ダーク";
+  let reorderDrag = null;
+  let detailSwipe = null;
+  let unitSettings = loadUnitSettings();
+  let preferredBikeId = localStorage.getItem(PREFERRED_BIKE_KEY) || "new-road";
+  let garageName = localStorage.getItem(GARAGE_NAME_KEY) || DEFAULT_GARAGE_NAME;
+  let bikeInfoStore = { ...DEFAULT_BIKE_INFO, ...loadStoredObject(BIKES_STORAGE_KEY, {}) };
+  const storedDetailParts = loadStoredList(PARTS_STORAGE_KEY, null);
+  if (Array.isArray(storedDetailParts) && storedDetailParts.length) DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...storedDetailParts);
+  let partViewMode = localStorage.getItem("bikeGaragePartViewMode") || "status";
+  let partsEditMode = false;
+  Object.entries(BIKE_IMAGES).forEach(([bikeId, image]) => {
+    if (bikes[bikeId]) bikes[bikeId].image = image;
+  });
+  const storedNewRoad = bikeInfoStore["new-road"];
+  if (storedNewRoad && (!storedNewRoad.image || String(storedNewRoad.image).includes(OLD_NEW_ROAD_IMAGE))) {
+    bikeInfoStore["new-road"] = { ...storedNewRoad, image: NEW_ROAD_IMAGE };
+  }
+  Object.entries(bikeInfoStore).forEach(([bikeId, info]) => {
+    if (!bikes[bikeId]) return;
+    if (info.name) bikes[bikeId].name = info.name;
+    if (info.image) bikes[bikeId].image = info.image;
+  });
+  let bikeComponents = loadStoredList(COMPONENT_STORAGE_KEY, loadStoredList("bikeGarageBikeComponents", []));
+  let maintenanceItems = loadStoredList(MAINTENANCE_ITEMS_KEY, DEFAULT_MAINTENANCE_ITEMS);
+  let maintenanceHistory = loadStoredList(MAINTENANCE_HISTORY_KEY, DEFAULT_MAINTENANCE_HISTORY);
+  let notificationQueue = loadStoredList(NOTIFICATION_QUEUE_KEY, []);
+  let ridesData = loadStoredList(RIDES_STORAGE_KEY, DEFAULT_RIDES_DATA);
+  let entryState = { mode: "new", rideId: null, bikeId: preferredBikeId || "new-road", weather: "sun", road: "dry", intensity: "easy" };
+  let costsData = loadStoredList(COSTS_STORAGE_KEY, []);
+  let costViewFilter = "all";
+  let costViewMode = "yearly";
+  let costViewYear = Number(todayISO().slice(0, 4));
+  let maintenanceStatusFilter = "all";
+  let maintenanceBikeFilter = "all";
+  let detailHistoryFilter = "all";
+  let notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...loadStoredObject(NOTIFICATION_SETTINGS_KEY, {}) };
+  let actionMenuHandlers = [];
+  let pendingDangerConfirm = null;
+
+  const showToast = (message) => {
+    const toast = phone.querySelector(".toast");
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+  };
+
+  const applyBikeImages = () => {
+    Object.entries(BIKE_IMAGES).forEach(([bikeId, image]) => {
+      if (bikes[bikeId]) bikes[bikeId].image = image;
+      bikeInfoStore[bikeId] = {
+        ...(bikeInfoStore[bikeId] || DEFAULT_BIKE_INFO[bikeId] || {}),
+        image,
+      };
+    });
+  };
+
+  const systemPrefersLight = () => window.matchMedia?.("(prefers-color-scheme: light)").matches;
+
+  const applyTheme = (mode = themeMode) => {
+    themeMode = mode;
+    const useLight = mode === "ライト" || (mode === "システム" && systemPrefersLight());
+    phone.classList.toggle("theme-light", useLight);
+    phone.dataset.themeMode = mode;
+  };
+
+  const closeAllSheets = () => {
+    phone.querySelectorAll(".bottom-sheet.active").forEach((sheet) => sheet.classList.remove("active"));
+    phone.querySelectorAll(".modal-backdrop.active").forEach((backdrop) => {
+      backdrop.classList.remove("active");
+      setTimeout(() => { backdrop.hidden = true; }, 200);
+    });
+  };
+
+  const closeTopSheet = () => {
+    const sheets = [...phone.querySelectorAll(".bottom-sheet.active")];
+    const sheet = sheets.at(-1);
+    if (!sheet) return false;
+    const sheetName = sheet.dataset.sheet;
+    sheet.classList.remove("active");
+    const backdrop = phone.querySelector(`.modal-backdrop[data-sheet="${sheetName}"]`);
+    if (backdrop) {
+      backdrop.classList.remove("active");
+      setTimeout(() => { backdrop.hidden = true; }, 200);
+    }
+    return true;
+  };
+
+  const ensureSheet = (name, title, body, className = "") => {
+    phone.querySelector(`.bottom-sheet[data-sheet="${name}"]`)?.remove();
+    phone.querySelector(`.modal-backdrop[data-sheet="${name}"]`)?.remove();
+    const backdrop = document.createElement("div");
+    backdrop.className = "modal-backdrop";
+    backdrop.dataset.sheet = name;
+    backdrop.hidden = true;
+    const sheet = document.createElement("section");
+    sheet.className = `bottom-sheet ${className}`;
+    sheet.dataset.sheet = name;
+    sheet.innerHTML = `
+      <header class="sheet-header">
+        <h2>${title}</h2>
+        <span></span>
+        <button class="icon-button js-close-sheet" type="button" aria-label="閉じる"><i data-lucide="x"></i></button>
+      </header>
+      ${body}
+    `;
+    phone.append(backdrop, sheet);
+    window.lucide?.createIcons();
+    return sheet;
+  };
+
+  const openSheet = (name) => {
+    const sheet = phone.querySelector(`.bottom-sheet[data-sheet="${name}"]`);
+    const backdrop = phone.querySelector(`.modal-backdrop[data-sheet="${name}"]`);
+    if (!sheet || !backdrop) return;
+    backdrop.hidden = false;
+    requestAnimationFrame(() => {
+      backdrop.classList.add("active");
+      sheet.classList.add("active");
+    });
+  };
+
+  const openDynamicSheet = (name, title, body, className = "") => {
+    ensureSheet(name, title, body, className);
+    openSheet(name);
+  };
+
+  const closeSheet = () => closeAllSheets();
+
+  const openActionMenu = (actions = [], title = "操作") => {
+    actionMenuHandlers = actions.map((action) => action.onSelect);
+    openDynamicSheet("action-menu", title, `
+      <div class="sheet-actions action-stack">
+        ${actions.map((action, index) => `
+          <button class="settings-row ${action.danger ? "danger-row" : ""}" data-action-menu-index="${index}" type="button" aria-label="${escapeHtml(action.label || title)}">
+            <i data-lucide="${action.icon || "circle"}"></i>
+            <div><h3>${escapeHtml(action.label || "")}</h3>${action.description ? `<p>${escapeHtml(action.description)}</p>` : ""}</div>
+            <i data-lucide="chevron-right"></i>
+          </button>
+        `).join("")}
+      </div>
+    `, "action-menu-sheet");
+  };
+
+  const confirmDangerAction = (title, message, actionText, onConfirm) => {
+    pendingDangerConfirm = typeof onConfirm === "function" ? onConfirm : null;
+    openDynamicSheet("danger-confirm", title, `
+      <div class="confirm-sheet">
+        <p>${escapeHtml(message)}</p>
+        <div class="sheet-actions">
+          <button class="primary-action js-close-sheet" type="button">キャンセル</button>
+          <button class="danger-action js-confirm-danger-action" type="button">${escapeHtml(actionText)}</button>
+        </div>
+      </div>
+    `, "confirm-sheet");
+  };
+
+  const updateUnitSummary = () => {
+    const row = phone.querySelector('[data-setting="units"] p');
+    if (row) row.textContent = `${unitSettings.distance}・${unitSettings.speed}・${unitSettings.weight}・${unitSettings.currency}`;
+  };
+
+  const updateGarageNameDisplay = () => {
+    const displayName = garageName.trim() || DEFAULT_GARAGE_NAME;
+    phone.querySelectorAll("[data-garage-name]").forEach((node) => {
+      node.textContent = displayName;
+    });
+    const summary = phone.querySelector('[data-setting="garage-name"] p');
+    if (summary) summary.textContent = displayName;
+  };
+
+  const rememberBaseText = (element, key, value) => {
+    if (!element) return "";
+    const attr = `base${key}`;
+    if (!element.dataset[attr]) element.dataset[attr] = value ?? element.textContent.trim();
+    return element.dataset[attr];
+  };
+
+  const formatDistanceText = (text) => {
+    const match = String(text || "").match(/(あと|超過|残り)\s*([\d,.]+)\s*km/);
+    if (!match) return text;
+    return String(text).replace(match[0], `${match[1]} ${formatDistance(parseNumber(match[2]), unitSettings, 0)}`);
+  };
+
+  const applyMaintenanceUnits = () => {
+    phone.querySelectorAll(".maintenance-item").forEach((item) => {
+      const paragraph = item.querySelector("p");
+      const strong = item.querySelector("strong");
+      if (paragraph) {
+        const base = rememberBaseText(paragraph, "Text");
+        const distanceMatch = base.match(/(あと|超過)\s*([\d,.]+)\s*km/);
+        const doneDateMatch = base.match(/完了日：([\d/-]+)/);
+        if (distanceMatch) {
+          paragraph.textContent = formatDistanceText(base);
+        } else if (doneDateMatch) {
+          paragraph.textContent = base.replace(doneDateMatch[1], formatDisplayDate(doneDateMatch[1], unitSettings.dateFormat));
+        } else if (base.includes("・")) {
+          const parts = base.split("・").map((part) => part.trim());
+          const dateIndex = parts.findIndex((part) => /^\d{4}[/-]\d{2}[/-]\d{2}$/.test(part));
+          const costIndex = parts.findIndex((part) => part.includes("¥"));
+          if (dateIndex >= 0) parts[dateIndex] = formatDisplayDate(parts[dateIndex], unitSettings.dateFormat);
+          if (costIndex >= 0) parts[costIndex] = formatCurrency(parseNumber(parts[costIndex]), unitSettings);
+          paragraph.textContent = parts.join(" ・ ");
+        }
+      }
+      if (strong) {
+        const base = rememberBaseText(strong, "Text");
+        const distanceMatch = base.match(/残り\s*([\d,.]+)\s*km/);
+        if (distanceMatch) strong.textContent = formatDistanceText(base);
+      }
+    });
+  };
+
+  const applyRideUnits = () => {
+    phone.querySelectorAll(".history-card").forEach((card) => {
+      const values = card.querySelectorAll("p strong");
+      if (values.length >= 3) {
+        values[0].textContent = formatDistance(parseNumber(rememberBaseText(values[0], "Km")), unitSettings, 1);
+        values[2].textContent = formatSpeed(parseNumber(rememberBaseText(values[2], "Kmh")), unitSettings, 1);
+      }
+      const time = card.querySelector("time b");
+      if (time && card.dataset.date) {
+        const [, month, day] = card.dataset.date.split("-");
+        if (unitSettings.dateFormat === "YYYY/MM/DD") time.textContent = `${Number(month)}/${Number(day)}`;
+        if (unitSettings.dateFormat === "MM/DD/YYYY") time.textContent = `${Number(month)}/${Number(day)}`;
+        if (unitSettings.dateFormat === "DD/MM/YYYY") time.textContent = `${Number(day)}/${Number(month)}`;
+      }
+    });
+    const entryDistance = phone.querySelector(".entry-summary article:first-child strong");
+    const entrySpeed = phone.querySelector(".entry-summary article:nth-child(3) strong");
+    if (entryDistance) entryDistance.textContent = formatDistance(parseNumber(rememberBaseText(entryDistance, "Km")), unitSettings, 1);
+    if (entrySpeed) entrySpeed.textContent = formatSpeed(parseNumber(rememberBaseText(entrySpeed, "Kmh")), unitSettings, 1);
+  };
+
+  const saveMaintenanceState = () => {
+    saveStoredList(MAINTENANCE_ITEMS_KEY, maintenanceItems);
+    saveStoredList(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
+    saveStoredList(NOTIFICATION_QUEUE_KEY, notificationQueue);
+  };
+
+  const saveBikeInfoStore = () => {
+    saveToStorage(BIKES_STORAGE_KEY, collectBikeBackupData());
+  };
+
+  const saveComponents = () => {
+    saveStoredList(COMPONENT_STORAGE_KEY, bikeComponents);
+  };
+
+  const saveDetailParts = () => {
+    saveStoredList(PARTS_STORAGE_KEY, DETAIL_PARTS);
+    localStorage.setItem("bikeGaragePartViewMode", partViewMode);
+  };
+
+  const collectBikeBackupData = () => orderedBikeEntries().map(([id, bike]) => ({
+    id,
+    ...bike,
+    ...(bikeInfoStore[id] || {}),
+  }));
+
+  const collectRideData = () => {
+    if (ridesData.length) return ridesData;
+    const cards = [...phone.querySelectorAll(".history-card")];
+    if (!cards.length) return DEFAULT_RIDES_DATA;
+    return cards.map((card, index) => {
+      const values = card.querySelectorAll("p strong");
+      return {
+        id: `ride-${index + 1}`,
+        bikeId: card.dataset.bike || "new-road",
+        date: card.dataset.date || "",
+        title: card.querySelector("h3")?.textContent || "ライド",
+        distanceKm: parseNumber(values[0]?.dataset.baseKm || values[0]?.textContent),
+        duration: values[1]?.textContent || "",
+        averageSpeedKmh: parseNumber(values[2]?.dataset.baseKmh || values[2]?.textContent),
+        elevationM: parseNumber(values[3]?.textContent),
+        weather: card.dataset.weather || "",
+        road: card.dataset.road || "",
+        intensity: card.dataset.intensity || "",
+        tags: [...card.querySelectorAll(".ride-tags span")].map((tag) => tag.textContent.trim()).filter(Boolean),
+        memo: "",
+        location: "",
+      };
+    });
+  };
+
+  const collectCostData = () => {
+    const normalize = (item) => {
+      const categoryMeta = COST_CATEGORIES.find(([value]) => value === item.category);
+      const partLabel = item.relatedPart || item.part || (item.category === "parts" ? "パーツ" : "");
+      return {
+        ...item,
+        id: item.id || `cost-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        bikeId: bikes[item.bikeId] ? item.bikeId : (bikeOrder.find((key) => bikes[key]) || "new-road"),
+        category: item.category || (item.source === "maintenance" ? "labor" : "parts"),
+        categoryLabel: item.categoryLabel || categoryMeta?.[1] || "その他",
+        relatedPart: partLabel,
+        part: partLabel,
+        title: item.title || partLabel || "維持費",
+        baseAmountJPY: parseNumber(item.baseAmountJPY ?? item.amount ?? item.originalAmount),
+        originalAmount: parseNumber(item.originalAmount ?? item.baseAmountJPY ?? item.amount),
+        originalCurrency: item.originalCurrency || "JPY",
+        date: item.date || todayISO(),
+        memo: item.memo || "",
+      };
+    };
+    if (costsData.length || localStorage.getItem(COSTS_STORAGE_KEY)) return costsData.map(normalize);
+    return Object.entries(costViews).filter(([bikeId]) => bikeId !== "all").flatMap(([bikeId, view]) => view.parts.map(([part, amount], index) => normalize({
+      id: `${bikeId}-${part}-${index}`,
+      bikeId,
+      category: "parts",
+      relatedPart: part,
+      part,
+      title: `${part} 整備`,
+      baseAmountJPY: parseNumber(amount),
+      originalAmount: parseNumber(amount),
+      originalCurrency: "JPY",
+      date: `2026-${String((index % 6) + 1).padStart(2, "0")}-05`,
+      source: "sample",
+    })));
+  };
+
+  const loadAppData = () => {
+    const storedBikes = loadFromStorage(BIKES_STORAGE_KEY, null);
+    if (Array.isArray(storedBikes)) {
+      storedBikes.forEach((record) => {
+        const { id, ...data } = record;
+        if (!id) return;
+        bikeInfoStore[id] = data;
+        if (bikes[id]) Object.assign(bikes[id], data);
+      });
+    } else if (storedBikes && typeof storedBikes === "object") {
+      bikeInfoStore = { ...DEFAULT_BIKE_INFO, ...storedBikes };
+      Object.entries(bikeInfoStore).forEach(([bikeId, info]) => {
+        if (bikes[bikeId] && info.name) bikes[bikeId].name = info.name;
+      });
+    }
+    bikeComponents = loadStoredList(COMPONENT_STORAGE_KEY, bikeComponents);
+    maintenanceItems = loadStoredList(MAINTENANCE_ITEMS_KEY, maintenanceItems);
+    maintenanceHistory = loadStoredList(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
+    ridesData = loadStoredList(RIDES_STORAGE_KEY, collectRideData());
+    if (!ridesData.length) ridesData = DEFAULT_RIDES_DATA;
+    costsData = loadStoredList(COSTS_STORAGE_KEY, collectCostData());
+    unitSettings = loadUnitSettings();
+    notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...loadStoredObject(NOTIFICATION_SETTINGS_KEY, {}) };
+    preferredBikeId = localStorage.getItem(PREFERRED_BIKE_KEY) || "new-road";
+    garageName = localStorage.getItem(GARAGE_NAME_KEY) || DEFAULT_GARAGE_NAME;
+    applyBikeImages();
+  };
+
+  const saveAppData = () => {
+    saveToStorage(BIKES_STORAGE_KEY, collectBikeBackupData());
+    saveToStorage(COMPONENT_STORAGE_KEY, bikeComponents);
+    saveToStorage(PARTS_STORAGE_KEY, DETAIL_PARTS);
+    saveToStorage(MAINTENANCE_ITEMS_KEY, maintenanceItems);
+    saveToStorage(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
+    saveToStorage(RIDES_STORAGE_KEY, collectRideData());
+    saveToStorage(COSTS_STORAGE_KEY, collectCostData());
+    saveToStorage(UNIT_SETTINGS_KEY, unitSettings);
+    saveToStorage(NOTIFICATION_SETTINGS_KEY, notificationSettings);
+    localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId || "new-road");
+    localStorage.setItem(GARAGE_NAME_KEY, garageName.trim() || DEFAULT_GARAGE_NAME);
+  };
+
+  const backupPayload = () => ({
+    appName: "Bike Garage",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      bikes: collectBikeBackupData(),
+      components: bikeComponents,
+      parts: DETAIL_PARTS,
+      maintenanceItems,
+      maintenanceHistory,
+      rides: collectRideData(),
+      costs: collectCostData(),
+      unitSettings,
+      notificationSettings,
+      preferredBike: preferredBikeId || "new-road",
+      garageName: garageName.trim() || DEFAULT_GARAGE_NAME,
+    },
+  });
+
+  const redrawAppData = () => {
+    refreshBikeCards();
+    setDetailBike(currentBikeId in bikes ? currentBikeId : "new-road");
+    setCostView(phone.querySelector(".cost-bike-tabs .active")?.dataset.costFilter || "all");
+    renderMaintenance();
+    renderNotifications();
+    updateEntryBikeChoice();
+    updateGarageNameDisplay();
+    applyUnitDisplays();
+  };
+
+  const resetAppData = () => {
+    APP_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
+    localStorage.removeItem("bikeGarageBikeComponents");
+    Object.keys(bikes).forEach((key) => delete bikes[key]);
+    Object.assign(bikes, {
+      "new-road": {
+        name: "NEW ROAD PRO", type: "ロード", role: "メインバイク", roleClass: "blue", image: DEFAULT_BIKE_IMAGE,
+        status: "良好", statusClass: "good", monthlyDistance: "214", distance: "5,246", hours: "265",
+        next: "チェーン注油", nextSub: "あと 154 km", yearlyCost: "¥30,640", costPerKm: "¥5.86",
+        recentCost: "¥3,200", topParts: [["チェーン", "¥8,460"], ["ブレーキ", "¥6,780"], ["タイヤ", "¥12,400"]],
+      },
+      "aero-rs": {
+        name: "AERO RS", type: "ロード", role: "サブバイク", roleClass: "green", image: BIKE_IMAGES["aero-rs"],
+        status: "注意", statusClass: "warn", monthlyDistance: "168", distance: "3,214", hours: "158",
+        next: "ブレーキ点検", nextSub: "あと 320 km", yearlyCost: "¥18,420", costPerKm: "¥5.73",
+        recentCost: "¥4,600", topParts: [["ブレーキ", "¥7,200"], ["タイヤ", "¥5,880"], ["チェーン", "¥3,640"]],
+      },
+      "climb-sl": {
+        name: "CLIMB SL", type: "ロード", role: "サブバイク", roleClass: "muted", image: BIKE_IMAGES["climb-sl"],
+        status: "要確認", statusClass: "check", monthlyDistance: "86", distance: "1,128", hours: "74",
+        next: "タイヤ交換", nextSub: "優先確認", yearlyCost: "¥12,760", costPerKm: "¥11.31",
+        recentCost: "¥2,800", topParts: [["タイヤ", "¥6,540"], ["スプロケット", "¥2,600"], ["ブレーキ", "¥2,180"]],
+      },
+    });
+    bikeOrder = ["new-road", "aero-rs", "climb-sl"];
+    bikeInfoStore = { ...DEFAULT_BIKE_INFO };
+    bikeComponents = [];
+    DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...INITIAL_DETAIL_PARTS.map((part) => ({ ...part })));
+    partViewMode = "status";
+    partsEditMode = false;
+    maintenanceItems = DEFAULT_MAINTENANCE_ITEMS.map((item) => ({ ...item }));
+    maintenanceHistory = DEFAULT_MAINTENANCE_HISTORY.map((item) => ({ ...item }));
+    notificationQueue = [];
+    ridesData = [];
+    costsData = [];
+    unitSettings = { ...DEFAULT_UNIT_SETTINGS };
+    notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS };
+    preferredBikeId = "new-road";
+    garageName = DEFAULT_GARAGE_NAME;
+    saveAppData();
+    redrawAppData();
+  };
+
+  const exportBackup = () => {
+    saveAppData();
+    const payload = backupPayload();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const date = payload.exportedAt.slice(0, 10);
+    link.href = url;
+    link.download = `bike-garage-backup-${date}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    localStorage.setItem(LAST_BACKUP_KEY, payload.exportedAt);
+    renderBackupSheet();
+    showToast("バックアップを書き出しました");
+  };
+
+  const applyImportedData = (data) => {
+    if (Array.isArray(data.bikes)) {
+      Object.keys(bikes).forEach((key) => delete bikes[key]);
+      bikeOrder = [];
+      bikeInfoStore = {};
+      data.bikes.forEach((record) => {
+        if (!record.id) return;
+        const { id, ...rest } = record;
+        bikeOrder.push(id);
+        bikes[id] = {
+          name: rest.name || id,
+          type: rest.type || "ロード",
+          role: rest.role || "サブバイク",
+          roleClass: rest.roleClass || bikeRoleClass(rest.role),
+          image: rest.image || rest.imageUrl || (isPresetBike(id) ? DEFAULT_BIKE_IMAGE : EMPTY_BIKE_IMAGE),
+          status: rest.status || (isPresetBike(id) ? "良好" : ""),
+          statusClass: rest.statusClass || (isPresetBike(id) ? "good" : "muted"),
+          monthlyDistance: rest.monthlyDistance || "",
+          distance: rest.distance !== undefined ? String(rest.distance) : rest.totalDistanceKm !== undefined ? String(rest.totalDistanceKm) : "",
+          hours: rest.hours !== undefined ? String(rest.hours) : rest.totalHours !== undefined ? String(rest.totalHours) : "",
+          next: rest.next || "",
+          nextSub: rest.nextSub || "",
+          yearlyCost: rest.yearlyCost || "",
+          costPerKm: rest.costPerKm || "",
+          recentCost: rest.recentCost || "",
+          topParts: rest.topParts || [],
+        };
+        bikeInfoStore[id] = rest;
+      });
+    }
+    bikeComponents = Array.isArray(data.components) ? data.components : [];
+    if (Array.isArray(data.parts)) DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...data.parts);
+    maintenanceItems = Array.isArray(data.maintenanceItems) ? data.maintenanceItems : [];
+    maintenanceHistory = Array.isArray(data.maintenanceHistory) ? data.maintenanceHistory : [];
+    ridesData = Array.isArray(data.rides) ? data.rides : [];
+    costsData = Array.isArray(data.costs) ? data.costs : [];
+    unitSettings = { ...DEFAULT_UNIT_SETTINGS, ...(data.unitSettings || {}) };
+    notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...(data.notificationSettings || {}) };
+    preferredBikeId = data.preferredBike || "new-road";
+    garageName = data.garageName || DEFAULT_GARAGE_NAME;
+    saveAppData();
+    redrawAppData();
+  };
+
+  const importBackup = (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        if (parsed.appName !== "Bike Garage" || !parsed.version || !parsed.data || parsed.version !== 1) {
+          showToast("バックアップファイルを読み込めません");
+          return;
+        }
+        if (!confirm("現在のデータをバックアップ内容で上書きします。よろしいですか？")) return;
+        applyImportedData(parsed.data);
+        closeAllSheets();
+        showToast("バックアップを復元しました");
+      } catch {
+        showToast("バックアップファイルを読み込めません");
+      }
+    };
+    reader.onerror = () => showToast("バックアップファイルを読み込めません");
+    reader.readAsText(file);
+  };
+
+  const ensureBikeComponents = (bikeId) => {
+    const bike = bikes[bikeId];
+    if (!bike) return [];
+    if (!isPresetBike(bikeId) && !bikeComponents.some((component) => component.bikeId === bikeId)) return [];
+    const totalKm = parseNumber(bike.distance);
+    COMPONENT_TYPES.forEach(([type, name, icon, recommendedKm], index) => {
+      const id = `${type}-${bikeId}`;
+      if (bikeComponents.some((component) => component.id === id)) return;
+      const usageKm = Math.max(120, Math.round((index + 1) * totalKm * 0.09));
+      bikeComponents.push({
+        id,
+        bikeId,
+        type,
+        name,
+        icon,
+        currentKm: totalKm,
+        installedDistanceKm: Math.max(0, totalKm - usageKm),
+        usageKm,
+        recommendedKm,
+        status: DEFAULT_COMPONENT_STATUS[type] || "checked_ok",
+        checkedAt: type === "chain" ? null : todayISO(-index - 1),
+        nextCheckKm: null,
+        completedAt: type === "cable" ? todayISO(-12) : null,
+        snoozedUntil: type === "tire" ? todayISO(7) : null,
+        snoozedUntilKm: null,
+        memo: "",
+      });
+    });
+    saveComponents();
+    return bikeComponents.filter((component) => component.bikeId === bikeId);
+  };
+
+  const syncComponentToMaintenance = (component) => {
+    const existing = maintenanceItems.find((item) => item.id === component.id);
+    const dueKm = component.installedDistanceKm + component.recommendedKm;
+    const itemData = {
+      id: component.id,
+      bikeId: component.bikeId,
+      part: component.type,
+      title: `${component.name}確認`,
+      triggerType: "distance",
+      dueKm,
+      currentKm: component.currentKm,
+      status: component.status,
+      checkedAt: component.checkedAt || null,
+      nextCheckKm: component.nextCheckKm || null,
+      nextCheckDate: null,
+      snoozedUntil: component.snoozedUntil || null,
+      snoozedUntilKm: component.snoozedUntilKm || null,
+      completedAt: component.completedAt || null,
+      note: component.memo || "",
+      intervalKm: component.recommendedKm,
+      lastNotifiedAt: component.status === "checked_ok" ? todayISO() : null,
+    };
+    if (existing) Object.assign(existing, itemData);
+    else maintenanceItems.push(itemData);
+    saveMaintenanceState();
+  };
+
+  const componentStatusClass = (status) => MAINTENANCE_STATUS_META[status]?.className || "pending-check";
+
+  const formatBikeInfoValue = (key, value) => {
+    if (key === "purchaseDate") return formatDisplayDate(value, unitSettings.dateFormat);
+    if (key === "purchasePriceJPY") return formatCurrency(Number(value || 0), unitSettings);
+    if (key === "totalDistanceKm") return formatDistance(Number(value || 0), unitSettings, 0);
+    if (key === "totalHours") return `${formatNumber(Number(value || 0), 0)} h`;
+    const maps = {
+      category: { road: "ロード", gravel: "グラベル", mtb: "MTB", cross: "クロス", other: "その他" },
+      frameMaterial: { carbon: "カーボン", aluminum: "アルミ", steel: "スチール", titanium: "チタン" },
+      mainUse: { long_ride: "ロングライド", race: "レース", hill_climb: "ヒルクライム", commute: "通勤", training: "トレーニング" },
+    };
+    return maps[key]?.[value] || value || "未設定";
+  };
+
+  const hasDisplayValue = (value) => value !== "" && value !== null && value !== undefined && !(typeof value === "number" && Number.isNaN(value));
+  const optionalInfoRow = (label, rawValue, displayValue = rawValue) => hasDisplayValue(rawValue) ? `<article><span>${label}</span><strong>${displayValue}</strong></article>` : "";
+  const blankOption = (label = "選択なし") => `<option value="">${label}</option>`;
+  const displayBikeName = (bikeId, fallback = "") => {
+    const stored = bikeInfoStore[bikeId]?.name;
+    const base = stored !== undefined ? stored : fallback;
+    return base || "名称未設定のバイク";
+  };
+  const isPresetBike = (bikeId) => Object.prototype.hasOwnProperty.call(DEFAULT_BIKE_INFO, bikeId);
+  const optionalFallback = (value, fallback = "未設定") => hasDisplayValue(value) ? value : fallback;
+  const optionalDistanceDisplay = (value) => hasDisplayValue(value) ? formatDistance(parseNumber(value), unitSettings, 0) : "未設定";
+  const optionalHoursDisplay = (value) => hasDisplayValue(value) ? `${formatNumber(parseNumber(value), 0)} <small>h</small>` : "未設定";
+
+  const normalizeMaintenanceStatuses = () => {
+    const today = todayISO();
+    maintenanceItems.forEach((item) => {
+      if (item.status === "checked_ok") {
+        const reachedKm = item.nextCheckKm && item.currentKm >= item.nextCheckKm;
+        const reachedDate = item.nextCheckDate && today >= item.nextCheckDate;
+        if (reachedKm || reachedDate) item.status = "pending_check";
+      }
+      if (item.status === "snoozed") {
+        const reachedKm = item.snoozedUntilKm && item.currentKm >= item.snoozedUntilKm;
+        const reachedDate = item.snoozedUntil && today >= item.snoozedUntil;
+        if (reachedKm || reachedDate) {
+          item.status = "pending_check";
+          item.snoozedUntil = null;
+          item.snoozedUntilKm = null;
+        }
+      }
+    });
+  };
+
+  const shouldNotifyMaintenanceItem = (item) => {
+    if (!["pending_check", "needs_service"].includes(item.status)) return false;
+    if (item.lastNotifiedAt === todayISO()) return false;
+    return true;
+  };
+
+  const buildMaintenanceNotification = (item) => {
+    const bike = bikes[item.bikeId];
+    const overKm = item.dueKm ? Math.max(0, item.currentKm - item.dueKm) : 0;
+    if (item.status === "needs_service") {
+      return {
+        id: `service-${item.id}-${todayISO()}`,
+        type: "needs_service",
+        target: "maintenance",
+        title: `${item.title}が必要として保存されています`,
+        body: "整備したら記録してください。",
+        time: "今日",
+        color: "red",
+        icon: "wrench",
+        unread: true,
+      };
+    }
+    return {
+      id: `check-${item.id}-${todayISO()}`,
+      type: "pending_check",
+      target: "maintenance",
+      title: `${item.title.replace("交換", "の状態")}を確認してください`,
+      body: overKm > 0
+        ? `交換目安を ${formatDistance(overKm, unitSettings, 0)} 超えています。問題なければ確認済みにできます。`
+        : `${bike?.name || "バイク"} の状態を確認してください。問題なければ確認済みにできます。`,
+      time: "今日",
+      color: overKm > 0 ? "orange" : "blue",
+      icon: "search-check",
+      unread: true,
+    };
+  };
+
+  const refreshNotificationQueue = () => {
+    normalizeMaintenanceStatuses();
+    const existing = new Map(notificationQueue.map((notice) => [notice.id, notice]));
+    const periodicId = `periodic-weekly-${todayISO()}`;
+    if (!existing.has(periodicId)) {
+      existing.set(periodicId, {
+        id: periodicId,
+        type: "periodic_check",
+        target: "maintenance",
+        title: `${garageName.trim() || DEFAULT_GARAGE_NAME} の整備確認`,
+        body: "空気圧とブレーキを確認しましょう。",
+        time: "今日",
+        color: "blue",
+        icon: "calendar-check",
+        unread: true,
+      });
+    }
+    maintenanceItems.forEach((item) => {
+      if (!shouldNotifyMaintenanceItem(item)) return;
+      const notice = buildMaintenanceNotification(item);
+      existing.set(notice.id, notice);
+      item.lastNotifiedAt = todayISO();
+    });
+    notificationQueue = [...existing.values()].slice(-12);
+    saveMaintenanceState();
+  };
+
+  const renderNotifications = () => {
+    refreshNotificationQueue();
+    const list = phone.querySelector(".notification-list");
+    if (!list) return;
+    list.innerHTML = notificationQueue.length ? notificationQueue.slice().reverse().map((notice) => `
+      <button class="notification-card ${notice.unread ? "unread" : ""} ${notice.color || "blue"}" type="button" data-target="${notice.target || "maintenance"}" data-notification-id="${notice.id}">
+        <i data-lucide="${notice.icon || "bell"}"></i>
+        <div><h3>${notice.type === "periodic_check" ? `${garageName.trim() || DEFAULT_GARAGE_NAME} のメンテナンス確認` : notice.title}</h3><p>${notice.body}</p><time>${notice.time || "今日"}</time></div>
+        <span></span>
+        <i data-lucide="chevron-right"></i>
+      </button>
+    `).join("") : `<div class="simple-copy"><p>現在の通知はありません。</p></div>`;
+    phone.querySelector(".js-notification-trigger")?.classList.toggle("has-unread", notificationQueue.some((notice) => notice.unread));
+    window.lucide?.createIcons();
+  };
+
+  const applyUnitDisplays = () => {
+    updateUnitSummary();
+    applyRideUnits();
+    applyMaintenanceUnits();
+    const total = phone.querySelector(".garage-summary article:first-child strong");
+    if (total) total.textContent = formatDistance(parseNumber(rememberBaseText(total, "Km")), unitSettings, 0);
+    renderRideList();
+    renderMaintenance();
+    renderNotifications();
+    renderDetailOverview(currentBikeId);
+    renderDetailHistory(currentBikeId);
+    window.lucide?.createIcons();
+  };
+
+  let activeScreenTarget = initialTarget;
+  const screenHistory = [];
+
+  const syncBrowserHistory = (target, replace = false) => {
+    if (!window.history?.pushState) return;
+    const state = { bikeGarageScreen: target, bikeId: currentBikeId };
+    try {
+      if (replace) window.history.replaceState(state, "", location.href);
+      else window.history.pushState(state, "", location.href);
+    } catch {
+      // Some file:// WebViews can reject history writes. Android back still uses the native listener below.
+    }
+  };
+
+  const setActiveScreen = (target, options = {}) => {
+    const { track = true, updateHistory = true, replaceHistory = false, keepEntryState = false, skipEntryConfirm = false } = options;
+    const nextScreen = phone.querySelector(`[data-screen="${target}"]`);
+    if (!nextScreen) return;
+    if (!skipEntryConfirm && activeScreenTarget === "entry" && target !== "entry" && isEntryDirty()) {
+      if (!confirm("未保存の入力があります。閉じてもよろしいですか？")) return;
+      entryState.initialSignature = "";
+    }
+    if (track && activeScreenTarget && activeScreenTarget !== target) {
+      screenHistory.push(activeScreenTarget);
+      if (screenHistory.length > 30) screenHistory.shift();
+    }
+    activeScreenTarget = target;
+    if (target === "entry") {
+      if (!keepEntryState) prepareRideEntry();
+      renderRideEntry();
+    }
+    closeAllSheets();
+    [...phone.querySelectorAll(".screen")].forEach((screen) => {
+      screen.classList.toggle("active", screen === nextScreen);
+      if (screen === nextScreen) screen.scrollTop = 0;
+    });
+    navButtons.forEach((button) => {
+      const activeTarget = target === "detail" || target === "settings" ? "garage" : target === "entry" ? "rides" : target;
+      button.classList.toggle("active", button.dataset.target === activeTarget);
+    });
+    if (updateHistory) syncBrowserHistory(target, replaceHistory);
+  };
+
+  const handleBackNavigation = () => {
+    if (closeTopSheet()) return;
+    const previousScreen = screenHistory.pop();
+    if (previousScreen) {
+      setActiveScreen(previousScreen, { track: false, updateHistory: false });
+      return;
+    }
+    if (activeScreenTarget !== "garage") {
+      setActiveScreen("garage", { track: false, updateHistory: false });
+      return;
+    }
+    window.Capacitor?.Plugins?.App?.exitApp?.();
+  };
+
+  window.addEventListener("popstate", (event) => {
+    const target = event.state?.bikeGarageScreen;
+    if (target && phone.querySelector(`[data-screen="${target}"]`)) {
+      setActiveScreen(target, { track: false, updateHistory: false });
+      return;
+    }
+    handleBackNavigation();
+  });
+
+  const capacitorAppPlugin = window.Capacitor?.Plugins?.App || window.capacitorApp?.App;
+  capacitorAppPlugin?.addListener?.("backButton", () => {
+    handleBackNavigation();
+  });
+
+  const orderedBikeEntries = () => bikeOrder
+    .filter((key) => bikes[key])
+    .map((key) => [key, bikes[key]])
+    .sort((a, b) => (a[1]?.status === "sold" ? 1 : 0) - (b[1]?.status === "sold" ? 1 : 0));
+
+  const costCategoryMeta = (category) => COST_CATEGORIES.find(([value]) => value === category) || COST_CATEGORIES.at(-1);
+  const costPartLabel = (part) => COST_PART_OPTIONS.find(([value, label]) => value === part || label === part)?.[1] || part || "未分類";
+  const costAmount = (item) => parseNumber(item.baseAmountJPY ?? item.amount ?? item.originalAmount);
+  const costDateYear = (item) => Number(String(item.date || "").slice(0, 4)) || costViewYear;
+  const costDateMonth = (item) => Number(String(item.date || "").slice(5, 7)) || 1;
+  const filteredCostItems = (includeYear = true) => collectCostData()
+    .filter((item) => costViewFilter === "all" || item.bikeId === costViewFilter)
+    .filter((item) => !includeYear || costDateYear(item) === costViewYear);
+  const sumCostItems = (items) => items.reduce((sum, item) => sum + costAmount(item), 0);
+  const activeCostBikeName = () => costViewFilter === "all" ? "全体" : displayBikeName(costViewFilter, bikes[costViewFilter]?.name);
+  const costDistanceKm = () => {
+    const entries = costViewFilter === "all" ? orderedBikeEntries() : [[costViewFilter, bikes[costViewFilter]]];
+    return entries.reduce((sum, [, bike]) => sum + parseNumber(bike?.distance), 0);
+  };
+  const aggregateCostMap = (items, keyFn) => {
+    const totals = new Map();
+    items.forEach((item) => {
+      const key = keyFn(item);
+      totals.set(key, (totals.get(key) || 0) + costAmount(item));
+    });
+    return [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  };
+  const renderCostRows = (rows, total) => rows.map(([name, amount, icon = "circle-dot"]) => {
+    const percent = total ? Math.round((amount / total) * 100) : 0;
+    return `
+      <article><i data-lucide="${icon}"></i><b>${escapeHtml(name)}</b><meter min="0" max="100" value="${percent}"></meter><strong>${formatCurrency(amount, unitSettings)}</strong><span>${percent}%</span></article>
+    `;
+  }).join("") || `<div class="empty-state compact-empty"><h3>費用記録はまだありません</h3><p>追加ボタンからパーツ代や工賃を記録できます。</p></div>`;
+  const monthlyCostTotals = (items) => Array.from({ length: 12 }, (_, index) => {
+    const month = index + 1;
+    return items.filter((item) => costDateMonth(item) === month).reduce((sum, item) => sum + costAmount(item), 0);
+  });
+  const formatCostOrEmpty = (amount) => amount > 0 ? formatCurrency(amount, unitSettings) : "記録なし";
+  const formatCostPerDistanceOrEmpty = (amount) => amount > 0 ? formatCostPerDistance(amount, unitSettings) : "記録なし";
+  const renderCostBars = (values, labels) => {
+    const max = Math.max(...values, 1);
+    return `
+      <div class="bar-chart">${values.map((value, index) => `<span title="${escapeHtml(labels[index])}: ${formatCurrency(value, unitSettings)}" style="--h:${Math.max(value ? 8 : 2, Math.round((value / max) * 100))}%"></span>`).join("")}</div>
+      <div class="month-labels">${labels.join(" ")}</div>
+    `;
+  };
+  const updateCostChart = (chart, title, values, labels, cardMarkup = "") => {
+    chart.querySelector("h2").textContent = title;
+    chart.querySelector(".bar-chart")?.remove();
+    chart.querySelector(".month-labels")?.remove();
+    chart.querySelector(".cost-month-cards")?.remove();
+    chart.insertAdjacentHTML("beforeend", renderCostBars(values, labels));
+    if (cardMarkup) chart.insertAdjacentHTML("beforeend", cardMarkup);
+  };
+  const renderCostRecordList = (items) => {
+    const list = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
+    return list.map((item) => {
+      const [, categoryLabel] = costCategoryMeta(item.category);
+      return `
+        <article class="cost-record-card js-cost-detail" data-cost-id="${escapeHtml(item.id)}" role="button" tabindex="0">
+          <div><time>${formatDisplayDate(item.date, unitSettings.dateFormat)}</time><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(categoryLabel)} ・ ${escapeHtml(displayBikeName(item.bikeId, bikes[item.bikeId]?.name))}</p></div>
+          <strong>${formatCurrency(costAmount(item), unitSettings)}</strong>
+          <button class="icon-button subtle-icon js-cost-menu" data-cost-id="${escapeHtml(item.id)}" type="button" aria-label="費用メニュー"><i data-lucide="more-horizontal"></i></button>
+        </article>
+      `;
+    }).join("") || `<div class="empty-state compact-empty"><h3>まだ費用記録がありません</h3><p>この表示対象に該当する費用はありません。</p></div>`;
+  };
+
+  const renderBikeCostCards = (activeKey = "all", items = filteredCostItems(true)) => orderedBikeEntries().map(([key, bike]) => {
+    const bikeItems = items.filter((item) => item.bikeId === key);
+    const yearly = sumCostItems(bikeItems);
+    const perKm = yearly / Math.max(1, parseNumber(bike.distance));
+    return `
+    <article class="${activeKey === key ? "selected" : ""}" data-cost-card="${key}">
+      <img src="${(bike.image || EMPTY_BIKE_IMAGE).replace("w=960", "w=320")}" alt="${displayBikeName(key, bike.name)}">
+      <h3>${displayBikeName(key, bike.name)}</h3>
+      <p>${costViewYear}年 維持費</p><strong>${formatCurrency(yearly, unitSettings)}</strong><p>1 ${unitSettings.distance}あたり</p><strong>${formatCostPerDistance(perKm, unitSettings)}</strong>
+    </article>
+  `;
+  }).join("");
+
+  const setCostView = (key = "all") => {
+    costViewFilter = bikes[key] || key === "all" ? key : "all";
+    const screen = phone.querySelector('[data-screen="costs"]');
+    if (!screen) return;
+    const tabs = screen.querySelector(".cost-bike-tabs");
+    if (tabs) {
+      tabs.innerHTML = `<button data-cost-filter="all">全体</button>${orderedBikeEntries().map(([bikeId, bike]) => `<button data-cost-filter="${escapeHtml(bikeId)}">${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`).join("")}`;
+    }
+    const yearItems = filteredCostItems(true);
+    const allYearItems = collectCostData().filter((item) => costDateYear(item) === costViewYear);
+    const month = Number(todayISO().slice(5, 7));
+    const monthlyItems = yearItems.filter((item) => costDateMonth(item) === month);
+    const yearlyTotal = sumCostItems(yearItems);
+    const monthlyTotal = sumCostItems(monthlyItems);
+    const perKm = yearlyTotal / Math.max(1, costDistanceKm());
+    const projected = monthlyTotal ? monthlyTotal * 12 : yearlyTotal;
+    const monthlyAverage = yearlyTotal ? yearlyTotal / 12 : 0;
+    const categoryRows = aggregateCostMap(yearItems, (item) => item.category).map(([category, amount]) => {
+      const [, label, icon] = costCategoryMeta(category);
+      return [label, amount, icon];
+    });
+    const partRows = aggregateCostMap(yearItems, (item) => item.relatedPart || item.part || "未分類").map(([part, amount]) => [costPartLabel(part), amount, "settings-2"]);
+    const bikeRows = aggregateCostMap(allYearItems, (item) => item.bikeId).map(([bikeId, amount]) => [displayBikeName(bikeId, bikes[bikeId]?.name), amount, "bike"]);
+    const monthValues = monthlyCostTotals(yearItems);
+    const activeName = activeCostBikeName();
+    screen.querySelector(".app-header h1").textContent = costViewFilter === "all" ? "維持費" : `${activeName} の維持費`;
+    screen.querySelector(".cost-lead").textContent = costViewFilter === "all" ? "全バイクの維持費を集計しています" : `${activeName} 単体の維持費を表示しています`;
+    screen.querySelector(".active-bike-card strong").textContent = activeName;
+    screen.querySelector(".year-switch strong").textContent = `${costViewYear}年`;
+    const summaryCards = screen.querySelectorAll(".cost-summary article");
+    const summaryModel = costViewMode === "monthly"
+      ? [
+        ["年間累計", formatCostOrEmpty(yearlyTotal)],
+        [`${month}月の維持費`, formatCostOrEmpty(monthlyTotal)],
+        [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
+        ["年間見込み", formatCostOrEmpty(projected)],
+      ]
+      : costViewMode === "compare"
+        ? [
+          ["年間維持費", formatCostOrEmpty(yearlyTotal)],
+          ["記録があるバイク", `${new Set(yearItems.map((item) => item.bikeId)).size}台`],
+          [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
+          ["年間見込み", formatCostOrEmpty(yearlyTotal)],
+        ]
+        : [
+          ["年間維持費", formatCostOrEmpty(yearlyTotal)],
+          ["月間平均", formatCostOrEmpty(monthlyAverage)],
+          [`1 ${unitSettings.distance}あたりの維持費`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
+          ["年間見込み", formatCostOrEmpty(yearlyTotal)],
+        ];
+    summaryCards.forEach((card, index) => {
+      card.querySelector("span").textContent = summaryModel[index][0];
+      card.querySelector("strong").textContent = summaryModel[index][1];
+    });
+    screen.querySelector(".cost-mode-control")?.querySelectorAll("[data-cost-mode]").forEach((button) => button.classList.toggle("active", button.dataset.costMode === costViewMode));
+    const chart = screen.querySelector(".chart-card");
+    const costItemsTitle = screen.querySelector(".cost-items h2");
+    const bikeCosts = screen.querySelector(".bike-costs");
+    if (costViewMode === "monthly") {
+      const monthCards = `<div class="cost-month-cards">${monthValues.map((amount, index) => `<article><span>${index + 1}月</span><strong>${formatCurrency(amount, unitSettings)}</strong></article>`).join("")}</div>`;
+      updateCostChart(chart, "月ごとの費用", monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`), monthCards);
+      costItemsTitle.innerHTML = `カテゴリ別合計（${costViewYear}年）<small>${unitSettings.currency}</small>`;
+      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(categoryRows, yearlyTotal);
+      bikeCosts.hidden = true;
+    } else if (costViewMode === "compare") {
+      const compareRows = bikeRows.length ? bikeRows : orderedBikeEntries().map(([bikeId]) => [displayBikeName(bikeId, bikes[bikeId]?.name), 0, "bike"]);
+      chart.querySelector("h2").textContent = "バイク別 年間費用比較";
+      const values = compareRows.map(([, amount]) => amount);
+      const labels = compareRows.map(([name]) => name.split(" ")[0]);
+      updateCostChart(chart, "バイク別 年間費用比較", values, labels);
+      costItemsTitle.innerHTML = `バイク別合計（${costViewYear}年）<small>${unitSettings.currency}</small>`;
+      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(compareRows, yearlyTotal);
+      bikeCosts.hidden = false;
+    } else {
+      updateCostChart(chart, "月別維持費の推移", monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`));
+      costItemsTitle.innerHTML = `パーツ別維持費（${costViewYear}年）<small>${unitSettings.currency}</small>`;
+      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(partRows, yearlyTotal);
+      bikeCosts.hidden = costViewFilter !== "all";
+    }
+    screen.querySelector(".cost-items footer strong").textContent = formatCurrency(yearlyTotal, unitSettings);
+    if (bikeCosts) bikeCosts.querySelector("h2").textContent = `バイク別 年間維持費（${costViewYear}年）`;
+    screen.querySelector(".bike-cost-list").innerHTML = renderBikeCostCards(costViewFilter, allYearItems);
+    screen.querySelector(".cost-record-list").innerHTML = renderCostRecordList(yearItems);
+    screen.querySelectorAll("[data-cost-filter]").forEach((button) => button.classList.toggle("active", button.dataset.costFilter === costViewFilter));
+    window.lucide?.createIcons();
+  };
+
+  const findCostItem = (costId) => collectCostData().find((item) => item.id === costId);
+  const persistCosts = () => {
+    costsData = collectCostData();
+    saveStoredList(COSTS_STORAGE_KEY, costsData);
+    saveStoredList(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
+    renderHomeDashboard();
+    renderDetailHistory(currentBikeId);
+    setCostView(costViewFilter);
+  };
+  const costFormHtml = (item = null, duplicate = false) => {
+    const selectedBike = item?.bikeId || (costViewFilter !== "all" ? costViewFilter : preferredBikeId);
+    const category = item?.category || "parts";
+    return `
+      <div class="form-grid cost-form-sheet" data-cost-id="${duplicate ? "" : escapeHtml(item?.id || "")}">
+        <label class="form-field"><span>日付</span><input name="date" type="date" value="${escapeHtml(item?.date || todayISO())}"></label>
+        <label class="form-field"><span>対象バイク</span><select name="bikeId">${orderedBikeEntries().map(([key, bike]) => `<option value="${escapeHtml(key)}" ${key === selectedBike ? "selected" : ""}>${escapeHtml(displayBikeName(key, bike.name))}</option>`).join("")}</select></label>
+        <label class="form-field"><span>カテゴリ</span><select name="category">${COST_CATEGORIES.map(([value, label]) => `<option value="${value}" ${value === category ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="form-field"><span>関連パーツ</span><select name="relatedPart"><option value="">未指定</option>${COST_PART_OPTIONS.map(([value, label]) => `<option value="${label}" ${label === (item?.relatedPart || item?.part) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="form-field full"><span>タイトル</span><input name="title" value="${escapeHtml(duplicate ? `${item?.title || ""} コピー`.trim() : item?.title || "")}" placeholder="例：チェーン交換"></label>
+        <label class="form-field"><span>金額</span><input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${item ? costAmount(item) : ""}" placeholder="3200"></label>
+        <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="購入店、型番、作業内容など">${escapeHtml(item?.memo || "")}</textarea></label>
+        <div class="sheet-actions full">
+          <button class="primary-action js-save-cost" type="button">保存する</button>
+          <button class="danger-action js-close-sheet" type="button">キャンセル</button>
+        </div>
+      </div>
+    `;
+  };
+  const openCostRecordSheet = (costId = "", duplicate = false) => {
+    const item = costId ? findCostItem(costId) : null;
+    openDynamicSheet("cost-record", item && !duplicate ? "費用を編集" : "費用を追加", costFormHtml(item, duplicate), "cost-form-sheet");
+  };
+  const saveCostRecord = () => {
+    const form = phone.querySelector(".cost-form-sheet");
+    if (!form) return;
+    const data = Object.fromEntries([...form.querySelectorAll("input, select, textarea")].map((field) => [field.name, field.value.trim()]));
+    const amount = parseNumber(data.amount);
+    if (!data.date || !data.bikeId || !data.category || !data.title || amount <= 0) {
+      showToast("日付・バイク・カテゴリ・タイトル・金額を入力してください");
+      return;
+    }
+    const [, categoryLabel] = costCategoryMeta(data.category);
+    const existingId = form.dataset.costId;
+    const existing = findCostItem(existingId);
+    const record = {
+      ...(existing || {}),
+      id: existing?.id || `cost-${Date.now()}`,
+      bikeId: data.bikeId,
+      category: data.category,
+      categoryLabel,
+      relatedPart: data.relatedPart || "",
+      part: data.relatedPart || categoryLabel,
+      title: data.title,
+      date: data.date,
+      baseAmountJPY: amount,
+      originalAmount: amount,
+      originalCurrency: "JPY",
+      memo: data.memo || "",
+      source: existing?.source || "cost",
+    };
+    costsData = existing
+      ? collectCostData().map((item) => item.id === existing.id ? record : item)
+      : [record, ...collectCostData()];
+    maintenanceHistory.unshift({
+      id: `hist-cost-${record.id}-${Date.now()}`,
+      bikeId: record.bikeId,
+      bikeName: bikes[record.bikeId]?.name || "BIKE",
+      part: record.relatedPart || record.categoryLabel,
+      title: existing ? `費用編集：${record.title}` : `費用記録：${record.title}`,
+      date: record.date,
+      note: record.memo || record.categoryLabel,
+      workType: "費用",
+      icon: "receipt-japanese-yen",
+      cost: costRecord(amount, "JPY", record.date),
+    });
+    closeAllSheets();
+    persistCosts();
+    showToast(existing ? "費用記録を更新しました" : "費用を記録しました");
+  };
+  const openCostDetailSheet = (costId) => {
+    const item = findCostItem(costId);
+    if (!item) return;
+    const [, categoryLabel] = costCategoryMeta(item.category);
+    openDynamicSheet("cost-detail", item.title, `
+      <div class="cost-detail-sheet" data-cost-id="${escapeHtml(item.id)}">
+        <div class="cost-detail-amount">${formatCurrency(costAmount(item), unitSettings)}</div>
+        <div class="bike-info-list">
+          <article><span>日付</span><strong>${formatDisplayDate(item.date, unitSettings.dateFormat)}</strong></article>
+          <article><span>対象バイク</span><strong>${escapeHtml(displayBikeName(item.bikeId, bikes[item.bikeId]?.name))}</strong></article>
+          <article><span>カテゴリ</span><strong>${escapeHtml(categoryLabel)}</strong></article>
+          <article><span>関連パーツ</span><strong>${escapeHtml(item.relatedPart || item.part || "未指定")}</strong></article>
+        </div>
+        ${item.memo ? `<div class="simple-copy"><p>${escapeHtml(item.memo)}</p></div>` : ""}
+        <div class="sheet-actions detail-primary-actions">
+          <button class="primary-action compact js-cost-edit" data-cost-id="${escapeHtml(item.id)}" type="button"><i data-lucide="pencil"></i>編集</button>
+          <button class="icon-button subtle-icon js-cost-menu" data-cost-id="${escapeHtml(item.id)}" type="button" aria-label="費用のその他操作"><i data-lucide="more-horizontal"></i></button>
+        </div>
+      </div>
+    `, "simple-info-sheet");
+  };
+  const openCostMenuSheet = (costId) => {
+    const item = findCostItem(costId);
+    if (!item) return;
+    openActionMenu([
+      { label: "編集", description: item.title, icon: "pencil", onSelect: () => { closeSheet(); openCostRecordSheet(costId); } },
+      { label: "複製", description: "同じ内容から新しい費用記録を作成", icon: "copy", onSelect: () => { closeSheet(); openCostRecordSheet(costId, true); } },
+      { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, onSelect: () => confirmDeleteCost(costId) },
+    ], "費用の操作");
+  };
+  const confirmDeleteCost = (costId) => {
+    const item = findCostItem(costId);
+    if (!item) return;
+    confirmDangerAction("費用を削除", `${item.title} を削除します。この操作は元に戻せません。`, "削除する", () => deleteCostRecord(costId));
+  };
+  const deleteCostRecord = (costId) => {
+    costsData = collectCostData().filter((item) => item.id !== costId);
+    closeAllSheets();
+    persistCosts();
+    showToast("費用記録を削除しました");
+  };
+
+  const renderComponents = (bikeId = currentBikeId) => {
+    const list = phone.querySelector(".component-list");
+    if (!list) return;
+    const components = ensureBikeComponents(bikeId);
+    components.forEach(syncComponentToMaintenance);
+    if (!components.length) {
+      list.innerHTML = `
+        <div class="empty-state compact-empty">
+          <i data-lucide="settings-2"></i>
+          <h3>まだパーツ情報がありません</h3>
+          <p>このバイクのパーツ情報はまだ登録されていません。</p>
+        </div>
+      `;
+      window.lucide?.createIcons();
+      return;
+    }
+    list.innerHTML = components.map((component) => {
+      const status = statusLabel(component.status);
+      const next = component.nextCheckKm
+        ? formatDistance(Math.max(0, component.nextCheckKm - component.currentKm), unitSettings, 0)
+        : formatDistance(Math.max(0, component.installedDistanceKm + component.recommendedKm - component.currentKm), unitSettings, 0);
+      return `
+        <button class="component-row js-component-detail ${componentStatusClass(component.status)}" data-component-id="${component.id}" type="button">
+          <i data-lucide="${component.icon}"></i>
+          <div>
+            <h3>${component.name}</h3>
+            <p>使用距離：${formatDistance(component.usageKm, unitSettings, 0)} / ${formatDistance(component.recommendedKm, unitSettings, 0)}</p>
+            <small>最終確認：${component.checkedAt ? formatDisplayDate(component.checkedAt, unitSettings.dateFormat) : "未確認"} ・ 次回目安：${next}</small>
+          </div>
+          <strong>${status}</strong>
+        </button>
+      `;
+    }).join("");
+    window.lucide?.createIcons();
+  };
+
+  const renderBikeInfo = (bikeId = currentBikeId) => {
+    const list = phone.querySelector(".bike-info-list");
+    if (!list) return;
+    const bike = bikes[bikeId] || {};
+    const storedInfo = bikeInfoStore[bikeId] || {};
+    const info = {
+      ...DEFAULT_BIKE_INFO[bikeId],
+      ...storedInfo,
+      id: bikeId,
+      name: storedInfo.name ?? bike.name,
+      totalDistanceKm: hasDisplayValue(bike.distance) ? parseNumber(bike.distance) : "",
+      totalHours: hasDisplayValue(bike.hours) ? parseNumber(bike.hours) : "",
+    };
+    const bikeNameRow = `<article><span>バイク名</span><strong>${info.name || "名称未設定のバイク"}</strong></article>`;
+    const optionalRows = [
+      optionalInfoRow("メーカー", info.brand),
+      optionalInfoRow("モデル", info.model),
+      optionalInfoRow("年式", info.year),
+      optionalInfoRow("カテゴリ", info.category, formatBikeInfoValue("category", info.category)),
+      optionalInfoRow("カラー", info.color),
+      optionalInfoRow("購入日", info.purchaseDate, formatBikeInfoValue("purchaseDate", info.purchaseDate)),
+      optionalInfoRow("購入価格", info.purchasePriceJPY, formatBikeInfoValue("purchasePriceJPY", info.purchasePriceJPY)),
+      optionalInfoRow("フレーム素材", info.frameMaterial, formatBikeInfoValue("frameMaterial", info.frameMaterial)),
+      optionalInfoRow("メイン用途", info.mainUse, formatBikeInfoValue("mainUse", info.mainUse)),
+      optionalInfoRow("メモ", info.memo),
+    ].filter(Boolean);
+    const metricRows = [
+      `<article><span>総走行距離</span><strong>${optionalDistanceDisplay(bike.distance)}</strong></article>`,
+      `<article><span>使用時間</span><strong>${hasDisplayValue(bike.hours) ? `${formatNumber(parseNumber(bike.hours), 0)} h` : "未設定"}</strong></article>`,
+    ];
+    const emptyState = optionalRows.length ? "" : `
+      <div class="empty-state compact-empty">
+        <i data-lucide="clipboard-plus"></i>
+        <h3>まだ基本情報がありません</h3>
+        <p>メーカー・モデル・購入日などをあとから追加できます。</p>
+        <button class="primary-action js-edit-bike" type="button">基本情報を追加</button>
+      </div>
+    `;
+    list.innerHTML = `${bikeNameRow}${emptyState}${optionalRows.join("")}${metricRows.join("")}`;
+    window.lucide?.createIcons();
+  };
+
+
+  const overviewPartLabel = (type) => ({
+    chain: "\u30c1\u30a7\u30fc\u30f3",
+    tire: "\u30bf\u30a4\u30e4",
+    brake: "\u30d6\u30ec\u30fc\u30ad",
+    wheel: "\u30db\u30a4\u30fc\u30eb",
+    component: "\u30b3\u30f3\u30dd",
+    drivetrain: "\u30b3\u30f3\u30dd",
+  }[type] || type || "\u30d1\u30fc\u30c4");
+
+  const overviewStatusFromParts = (parts, bikeItems) => {
+    const serviceParts = parts.filter((part) => part.status === "needs_service");
+    const replacementParts = parts.filter((part) => part.status === "replacement_candidate");
+    const cautionParts = parts.filter((part) => part.status === "caution");
+    const checkParts = parts.filter((part) => part.status === "needs_check");
+    const serviceItems = bikeItems.filter((item) => item.status === "needs_service");
+    const checkItems = bikeItems.filter((item) => item.status === "pending_check");
+    const urgentCount = serviceParts.length + serviceItems.length;
+    const replacementCount = replacementParts.length;
+    const cautionCount = cautionParts.length;
+    const checkCount = checkParts.length + checkItems.length;
+    const target = serviceParts[0] || serviceItems[0] || replacementParts[0] || cautionParts[0] || checkParts[0] || checkItems[0];
+    const targetLabel = target?.name || overviewPartLabel(target?.type || target?.part);
+    if (urgentCount > 0) return { tone: "red", label: "\u8981\u6574\u5099\u3042\u308a", sub: `${targetLabel}\u306e\u6574\u5099\u3092\u512a\u5148\u3057\u307e\u3057\u3087\u3046` };
+    if (replacementCount > 0) return { tone: "orange", label: "\u4ea4\u63db\u76ee\u5b89\u8d85\u904e", sub: `${targetLabel}\u306e\u72b6\u614b\u3092\u78ba\u8a8d\u3057\u307e\u3057\u3087\u3046` };
+    if (cautionCount > 0) return { tone: "amber", label: "\u6ce8\u610f", sub: `${targetLabel}\u3092\u78ba\u8a8d\u3059\u308b\u3068\u5b89\u5fc3\u3067\u3059` };
+    if (checkCount > 0) return { tone: "blue", label: `${checkCount}\u4ef6\u78ba\u8a8d\u63a8\u5968`, sub: `${targetLabel}\u3092\u78ba\u8a8d\u3059\u308b\u3068\u5b89\u5fc3\u3067\u3059` };
+    return { tone: "green", label: "\u826f\u597d", sub: "\u4e3b\u8981\u30d1\u30fc\u30c4\u306f\u843d\u3061\u7740\u3044\u305f\u72b6\u614b\u3067\u3059" };
+  };
+
+  const overviewMainParts = (bikeId, components = []) => {
+    const parts = partsForBike(bikeId);
+    const findPart = (matcher) => parts.find(matcher) || {};
+    const chain = findPart((part) => part.id === "chain");
+    const tire = findPart((part) => part.id === "tire");
+    const brake = findPart((part) => part.category === "brake" || part.id?.includes("brake"));
+    const wheel = findPart((part) => part.category === "wheel" && part.id !== tire.id);
+    const component = findPart((part) => part.category === "drivetrain" && part.id !== chain.id) || components.find((item) => item.type === "sprocket") || {};
+    return [
+      { key: "chain", label: "\u30c1\u30a7\u30fc\u30f3", icon: "link-2", part: chain },
+      { key: "tire", label: "\u30bf\u30a4\u30e4", icon: "circle-dot", part: tire },
+      { key: "brake", label: "\u30d6\u30ec\u30fc\u30ad", icon: "disc-3", part: brake },
+      { key: "wheel", label: "\u30db\u30a4\u30fc\u30eb", icon: "circle-dot", part: wheel },
+      { key: "component", label: "\u30b3\u30f3\u30dd", icon: "settings-2", part: component },
+    ].map((item) => ({ ...item, status: item.part?.status || "good", detail: [item.part?.brand, item.part?.model].filter(hasDisplayValue).join(" ") || item.part?.nextAction || "\u767b\u9332\u306a\u3057" }));
+  };
+
+  const overviewNextMaintenance = (bikeId) => {
+    const items = maintenanceItems
+      .filter((item) => item.bikeId === bikeId)
+      .map((item) => ({
+        ...item,
+        remainingKm: Number(item.nextCheckKm || item.dueKm || 0) - Number(item.currentKm || parseNumber(bikes[bikeId]?.distance) || 0),
+      }))
+      .sort((a, b) => {
+        const priority = { needs_service: 0, pending_check: 1, snoozed: 2, checked_ok: 3, completed: 4 };
+        return (priority[a.status] ?? 9) - (priority[b.status] ?? 9) || a.remainingKm - b.remainingKm;
+      });
+    return items[0] || null;
+  };
+
+  const overviewCostSummary = (bikeId) => {
+    const year = Number(todayISO().slice(0, 4));
+    const items = collectCostData().filter((item) => item.bikeId === bikeId);
+    const yearItems = items.filter((item) => costDateYear(item) === year);
+    const latest = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+    const total = sumCostItems(yearItems);
+    const distance = Math.max(1, parseNumber(bikes[bikeId]?.distance));
+    return { year, total, perKm: total / distance, latest: latest ? formatCurrency(costAmount(latest), unitSettings) : "\u8a18\u9332\u306a\u3057" };
+  };
+
+  const overviewRecentHistory = (bikeId) => {
+    const rides = collectRideData().filter((item) => item.bikeId === bikeId).map((item) => ({ icon: "route", type: "\u30e9\u30a4\u30c9", date: item.date, title: item.title, detail: formatDistance(item.distanceKm || 0, unitSettings, 1) }));
+    const maintenance = maintenanceHistory.filter((item) => !item.bikeId || item.bikeId === bikeId).map((item) => ({ icon: item.icon || "wrench", type: "\u6574\u5099", date: item.date || item.completedAt || todayISO(), title: item.title || item.work || "\u6574\u5099\u8a18\u9332", detail: item.note || maintenanceStatusLabel(item.status) }));
+    const costs = collectCostData().filter((item) => item.bikeId === bikeId).map((item) => ({ icon: "receipt-japanese-yen", type: "\u8cbb\u7528", date: item.date, title: item.title, detail: formatCurrency(costAmount(item), unitSettings) }));
+    const parts = partsForBike(bikeId).filter((item) => item.installDate).map((item) => ({ icon: item.icon || "settings-2", type: "\u30d1\u30fc\u30c4\u4ea4\u63db", date: item.installDate, title: item.name, detail: [item.brand, item.model].filter(hasDisplayValue).join(" ") }));
+    return [...rides, ...maintenance, ...costs, ...parts]
+      .filter((item) => item.date)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 3);
+  };
+
+  const renderDetailOverview = (bikeId = currentBikeId) => {
+    const list = phone.querySelector(".detail-overview-list");
+    if (!list) return;
+    const bike = bikes[bikeId] || {};
+    const storedInfo = bikeInfoStore[bikeId] || {};
+    const info = {
+      ...DEFAULT_BIKE_INFO[bikeId],
+      ...storedInfo,
+      id: bikeId,
+      name: storedInfo.name ?? bike.name,
+      totalDistanceKm: hasDisplayValue(bike.distance) ? parseNumber(bike.distance) : "",
+      totalHours: hasDisplayValue(bike.hours) ? parseNumber(bike.hours) : "",
+    };
+    const components = ensureBikeComponents(bikeId);
+    const parts = overviewMainParts(bikeId, components);
+    const bikeMaintenance = maintenanceItems.filter((item) => item.bikeId === bikeId);
+    const status = overviewStatusFromParts(parts.map((item) => item.part || {}), bikeMaintenance);
+    const nextMaintenance = overviewNextMaintenance(bikeId);
+    const nextMaintenanceLabel = nextMaintenance ? maintenancePartLabelSafe(nextMaintenance.part) : "\u4e88\u5b9a\u306a\u3057";
+    const nextMaintenanceMeta = nextMaintenance ? maintenanceStatusLabel(nextMaintenance.status) : "\u3059\u3079\u3066\u843d\u3061\u7740\u3044\u3066\u3044\u307e\u3059";
+    const nextRemaining = nextMaintenance ? maintenanceRemainingText(nextMaintenance) : "\u5fc5\u8981\u306b\u306a\u3063\u305f\u3089\u8868\u793a\u3057\u307e\u3059";
+    const costSummary = overviewCostSummary(bikeId);
+    const recentHistory = overviewRecentHistory(bikeId);
+    const infoRows = [
+      ["\u30d5\u30ec\u30fc\u30e0", info.frameMaterial, formatBikeInfoValue("frameMaterial", info.frameMaterial)],
+      ["\u5e74\u5f0f", info.year],
+      ["\u7528\u9014", info.mainUse, formatBikeInfoValue("mainUse", info.mainUse)],
+      ["\u8cfc\u5165\u65e5", info.purchaseDate, formatBikeInfoValue("purchaseDate", info.purchaseDate)],
+      ["\u8cfc\u5165\u4fa1\u683c", info.purchasePriceJPY, formatBikeInfoValue("purchasePriceJPY", info.purchasePriceJPY)],
+      ["\u30e1\u30e2", info.memo],
+    ].map(([label, raw, display = raw]) => `
+      <div class="overview-info-row">
+        <span>${label}</span>
+        <strong>${hasDisplayValue(raw) ? escapeHtml(String(display)) : "\u672a\u8a2d\u5b9a"}</strong>
+      </div>
+    `).join("");
+    list.innerHTML = `
+      <article class="overview-card overview-status-card ${status.tone}">
+        <div><span class="overview-kicker">\u30d0\u30a4\u30af\u5168\u4f53\u306e\u72b6\u614b</span><h2>${status.label}</h2><p>${escapeHtml(status.sub)}</p></div>
+        <i data-lucide="${status.tone === "red" ? "circle-alert" : status.tone === "amber" ? "alert-triangle" : "shield-check"}"></i>
+      </article>
+      <button class="overview-card overview-info-card js-edit-bike" type="button">
+        <div class="section-head compact"><h2>\u57fa\u672c\u60c5\u5831</h2><span>\u30bf\u30c3\u30d7\u3057\u3066\u7de8\u96c6</span></div>
+        <div class="overview-info-grid">${infoRows}</div><i class="overview-card-chevron" data-lucide="chevron-right"></i>
+      </button>
+      <button class="overview-card overview-parts-card js-detail-tab-link" data-detail-tab-target="parts" type="button">
+        <div class="section-head compact"><h2>\u4e3b\u8981\u30d1\u30fc\u30c4</h2><span>\u30d1\u30fc\u30c4\u30bf\u30d6\u3078</span></div>
+        <div class="overview-part-grid">${parts.map((item) => { const partStatus = partStatusMeta(item.status); return `<div class="overview-part-chip"><span class="overview-status-dot ${partStatus.className}"></span><i data-lucide="${item.icon}"></i><strong>${item.label}</strong></div>`; }).join("")}</div>
+        <i class="overview-card-chevron" data-lucide="chevron-right"></i>
+      </button>
+      <article class="overview-card overview-maintenance-card">
+        <div class="section-head compact"><h2>\u6b21\u56de\u6574\u5099</h2><span>${escapeHtml(nextMaintenanceMeta)}</span></div>
+        <div class="overview-next-maintenance"><i data-lucide="${nextMaintenance ? MAINTENANCE_STATUS_META[nextMaintenance.status]?.icon || "wrench" : "circle-check"}"></i><div><strong>${escapeHtml(nextMaintenanceLabel)}</strong><p>${escapeHtml(nextRemaining)}</p></div></div>
+        <div class="overview-card-actions">${nextMaintenance ? `<button class="mini-action js-maintenance-check" data-item-id="${escapeHtml(nextMaintenance.id)}" type="button">\u78ba\u8a8d\u3059\u308b</button>` : ""}<button class="mini-action js-maintenance-record-item" data-item-id="${escapeHtml(nextMaintenance?.id || "")}" type="button">\u8a18\u9332\u3059\u308b</button></div>
+      </article>
+      <button class="overview-card overview-cost-card nav-target" data-target="costs" data-cost-bike="${bikeId}" type="button">
+        <div class="section-head compact"><h2>\u7dad\u6301\u8cbb</h2><span>${costSummary.year}\u5e74</span></div>
+        <div class="bike-cost-summary-grid overview-cost-grid"><article><span>\u4eca\u5e74\u306e\u7dad\u6301\u8cbb</span><strong>${formatCurrency(costSummary.total, unitSettings)}</strong></article><article><span>1 ${unitSettings.distance}\u3042\u305f\u308a</span><strong>${formatCostPerDistance(costSummary.perKm, unitSettings)}</strong></article><article><span>\u76f4\u8fd1\u306e\u8cbb\u7528</span><strong>${costSummary.latest}</strong></article></div>
+        <i class="overview-card-chevron" data-lucide="chevron-right"></i>
+      </button>
+      <button class="overview-card overview-history-card js-detail-tab-link" data-detail-tab-target="history" type="button">
+        <div class="section-head compact"><h2>\u6700\u8fd1\u306e\u5c65\u6b74</h2><span>\u5c65\u6b74\u30bf\u30d6\u3078</span></div>
+        <div class="overview-history-list">${recentHistory.map((item) => `<article><i data-lucide="${item.icon || "history"}"></i><div><span>${escapeHtml(item.type)}</span><h3>${escapeHtml(item.title)}</h3><p>${formatDisplayDate(item.date, unitSettings.dateFormat)}${item.detail ? ` \u30fb ${escapeHtml(item.detail)}` : ""}</p></div></article>`).join("") || `<div class="simple-copy"><p>\u3053\u306e\u30d0\u30a4\u30af\u306e\u5c65\u6b74\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002</p></div>`}</div>
+        <i class="overview-card-chevron" data-lucide="chevron-right"></i>
+      </button>
+    `;
+    window.lucide?.createIcons();
+  };
+
+  const renderDetailHistoryLegacy = (bikeId = currentBikeId) => {
+    const panel = phone.querySelector('[data-detail-panel="history"]');
+    if (!panel) return;
+    const costRecords = collectCostData()
+      .filter((item) => item.bikeId === bikeId)
+      .map((item) => ({
+        icon: "receipt-japanese-yen",
+        date: item.date,
+        title: item.title,
+        detail: `${formatCurrency(costAmount(item), unitSettings)} ・ ${costCategoryMeta(item.category)[1]}`,
+      }));
+    const maintenanceRecords = maintenanceHistory
+      .filter((item) => !item.bikeId || item.bikeId === bikeId)
+      .filter((item) => item.workType !== "費用")
+      .map((item) => {
+        const value = typeof item.cost === "object" ? item.cost?.baseAmountJPY : item.cost;
+        return {
+          icon: item.icon || "wrench",
+          date: item.date || item.completedAt || todayISO(),
+          title: item.title || item.work || "整備記録",
+          detail: value > 0 ? formatCurrency(parseNumber(value), unitSettings) : item.note || "整備",
+        };
+      });
+    const records = [...costRecords, ...maintenanceRecords]
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 30);
+    panel.innerHTML = `
+      <div class="maintenance-history">
+        ${records.map((item) => `<article><i data-lucide="${item.icon}"></i><div><h3>${escapeHtml(item.title)}</h3><p>${formatDisplayDate(item.date, unitSettings.dateFormat)} ・ ${escapeHtml(item.detail)}</p></div></article>`).join("") || `<div class="detail-placeholder"><i data-lucide="history"></i><h3>履歴</h3><p>このバイクの履歴はまだありません。</p></div>`}
+      </div>
+    `;
+    window.lucide?.createIcons();
+  };
+
+  const DETAIL_HISTORY_FILTERS = [
+    ["all", "すべて"],
+    ["ride", "ライド"],
+    ["maintenance", "整備"],
+    ["part", "パーツ"],
+    ["cost", "費用"],
+    ["memo", "メモ"],
+  ];
+  const DETAIL_HISTORY_META = {
+    ride: { label: "ライド", icon: "route", className: "ride" },
+    maintenance: { label: "整備", icon: "wrench", className: "maintenance" },
+    part: { label: "パーツ", icon: "settings-2", className: "part" },
+    cost: { label: "費用", icon: "receipt-japanese-yen", className: "cost" },
+    memo: { label: "メモ", icon: "message-square-text", className: "memo" },
+  };
+  const detailHistoryDate = (value) => value || todayISO();
+  const detailHistoryAmount = (value) => {
+    if (value && typeof value === "object") return parseNumber(value.baseAmountJPY ?? value.originalAmount);
+    return parseNumber(value);
+  };
+  const detailHistoryMonthLabel = (key) => {
+    const [year, month] = String(key || "").split("-");
+    return year && month ? `${year}年${Number(month)}月` : "日付未設定";
+  };
+  const detailHistoryDayLabel = (date) => {
+    const [, month, day] = String(date || "").split("-");
+    return month && day ? `${Number(month)}/${Number(day)}` : "--";
+  };
+  const detailHistorySnippet = (text, limit = 54) => {
+    const value = String(text || "").replace(/\s+/g, " ").trim();
+    return value.length > limit ? `${value.slice(0, limit)}...` : value;
+  };
+  const detailHistoryTagsHtml = (tags = []) => tags.filter(Boolean).slice(0, 4).map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
+  const collectDetailHistory = (bikeId = currentBikeId) => {
+    const rideItems = collectRideData().map(normalizeRide).filter((item) => item.bikeId === bikeId).map((ride) => {
+      const tags = [...new Set([rideLabel("weather", ride.weather), rideLabel("road", ride.road), rideLabel("intensity", ride.intensity), ...(ride.tags || [])].filter(Boolean))];
+      return {
+        id: `ride:${ride.id}`,
+        sourceId: ride.id,
+        type: "ride",
+        date: detailHistoryDate(ride.date),
+        title: ride.title || "ライド",
+        description: `${formatDistance(ride.distanceKm || 0, unitSettings, 1)} / ${ride.duration || "時間未設定"}${ride.location ? ` / ${ride.location}` : ""}`,
+        detail: ride.memo || ride.maintenanceImpact || "",
+        tags,
+        relatedRideId: ride.id,
+        raw: ride,
+      };
+    });
+    const maintenanceItemsForHistory = maintenanceHistory.filter((item) => item.bikeId === bikeId).map((item) => {
+      const amount = detailHistoryAmount(item.cost);
+      const isCost = item.workType === "費用" || item.source === "cost";
+      const isPart = String(item.workType || item.title || "").includes("交換");
+      const type = isCost ? "cost" : isPart ? "part" : "maintenance";
+      const partLabel = item.part && maintenancePartLabelSafe(item.part) !== item.part ? maintenancePartLabelSafe(item.part) : item.part;
+      return {
+        id: `maintenance:${item.id || `${item.title}-${item.date}`}`,
+        sourceId: item.id || "",
+        type,
+        date: detailHistoryDate(item.date || item.completedAt),
+        title: item.title || item.work || (type === "part" ? "パーツ交換" : "整備記録"),
+        description: [type === "part" ? "交換記録" : item.workType || "整備", partLabel, item.distanceKm ? formatDistance(item.distanceKm, unitSettings, 0) : ""].filter(Boolean).join(" / "),
+        detail: item.note || "",
+        amount,
+        tags: [partLabel, item.workType].filter(Boolean),
+        relatedPartName: partLabel || "",
+        raw: item,
+      };
+    });
+    const costItems = collectCostData().filter((item) => item.bikeId === bikeId).map((item) => {
+      const [, categoryLabel] = costCategoryMeta(item.category);
+      return {
+        id: `cost:${item.id}`,
+        sourceId: item.id,
+        type: "cost",
+        date: detailHistoryDate(item.date),
+        title: item.title || item.part || "費用記録",
+        description: `${formatCurrency(costAmount(item), unitSettings)} / ${categoryLabel}`,
+        detail: item.memo || item.relatedPart || "",
+        amount: costAmount(item),
+        tags: [categoryLabel, item.relatedPart].filter(Boolean),
+        relatedPartName: item.relatedPart || item.part || "",
+        raw: item,
+      };
+    });
+    const partItems = partsForBike(bikeId).filter((part) => part.installDate).map((part) => ({
+      id: `part:${part.id}:${part.installDate}`,
+      sourceId: part.id,
+      type: "part",
+      date: detailHistoryDate(part.installDate),
+      title: `${part.name || "パーツ"} 交換`,
+      description: [part.name, partSpecText(part)].filter(Boolean).join(" / ") || "パーツ交換",
+      detail: part.memo || "",
+      amount: parseNumber(part.priceJPY),
+      tags: [partCategoryMeta(part.category).label, part.status ? partStatusMeta(part.status).label : ""].filter(Boolean),
+      relatedPartId: part.id,
+      raw: part,
+    }));
+    const info = bikeInfoStore[bikeId] || {};
+    const bikeMemo = hasDisplayValue(info.memo) ? [{
+      id: `memo:bike:${bikeId}`,
+      sourceId: bikeId,
+      type: "memo",
+      date: detailHistoryDate(info.purchaseDate),
+      title: "バイクメモ",
+      description: detailHistorySnippet(info.memo),
+      detail: info.memo,
+      tags: ["基本情報"],
+      raw: info,
+    }] : [];
+    const partMemos = partsForBike(bikeId).filter((part) => hasDisplayValue(part.memo)).map((part) => ({
+      id: `memo:part:${part.id}`,
+      sourceId: part.id,
+      type: "memo",
+      date: detailHistoryDate(part.installDate),
+      title: `${part.name || "パーツ"} メモ`,
+      description: detailHistorySnippet(part.memo),
+      detail: part.memo,
+      tags: ["パーツ", part.name].filter(Boolean),
+      relatedPartId: part.id,
+      raw: part,
+    }));
+    return [...rideItems, ...maintenanceItemsForHistory, ...costItems, ...partItems, ...bikeMemo, ...partMemos]
+      .filter((item) => item.date)
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+  };
+  const detailHistoryCardHtml = (item) => {
+    const meta = DETAIL_HISTORY_META[item.type] || DETAIL_HISTORY_META.memo;
+    return `
+      <button class="detail-history-card ${meta.className}" data-history-id="${escapeHtml(item.id)}" type="button">
+        <time datetime="${escapeHtml(item.date)}"><b>${detailHistoryDayLabel(item.date)}</b><span>${formatDisplayDate(item.date, unitSettings.dateFormat)}</span></time>
+        <span class="detail-history-icon"><i data-lucide="${meta.icon}"></i></span>
+        <span class="detail-history-body">
+          <span class="detail-history-kicker">${meta.label}</span>
+          <strong>${escapeHtml(item.title)}</strong>
+          <em>${escapeHtml(detailHistorySnippet(item.description || item.detail || ""))}</em>
+          ${item.tags?.length ? `<span class="detail-history-tags">${detailHistoryTagsHtml(item.tags)}</span>` : ""}
+        </span>
+        ${item.amount > 0 ? `<span class="detail-history-amount">${formatCurrency(item.amount, unitSettings)}</span>` : ""}
+      </button>
+    `;
+  };
+  const renderDetailHistory = (bikeId = currentBikeId) => {
+    const panel = phone.querySelector('[data-detail-panel="history"]');
+    if (!panel) return;
+    if (!DETAIL_HISTORY_FILTERS.some(([key]) => key === detailHistoryFilter)) detailHistoryFilter = "all";
+    const allRecords = collectDetailHistory(bikeId);
+    const records = detailHistoryFilter === "all" ? allRecords : allRecords.filter((item) => item.type === detailHistoryFilter);
+    const groups = records.reduce((map, item) => {
+      const key = item.date?.slice(0, 7) || "unknown";
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(item);
+      return map;
+    }, new Map());
+    panel.classList.add("detail-history-panel");
+    panel.innerHTML = `
+      <div class="detail-history-toolbar" role="tablist" aria-label="履歴フィルター">
+        ${DETAIL_HISTORY_FILTERS.map(([key, label]) => `<button class="${detailHistoryFilter === key ? "active" : ""}" data-history-filter="${key}" type="button">${label}</button>`).join("")}
+      </div>
+      ${records.length ? `<div class="detail-history-timeline">
+        ${[...groups.entries()].map(([key, items]) => `
+          <section class="detail-history-month">
+            <h3>${detailHistoryMonthLabel(key)}</h3>
+            <div class="detail-history-list">${items.map(detailHistoryCardHtml).join("")}</div>
+          </section>
+        `).join("")}
+      </div>` : `<div class="empty-state compact-empty detail-history-empty"><i data-lucide="history"></i><h3>まだ履歴がありません</h3><p>ライド・整備・費用を記録するとここに表示されます</p></div>`}
+    `;
+    window.lucide?.createIcons();
+  };
+
+  const SALE_STATUS_META = {
+    not_considered: { label: "未検討", icon: "leaf", className: "neutral", copy: "今は記録だけを静かに置いておけます。" },
+    considering: { label: "検討中", icon: "messages-square", className: "blue", copy: "必要な情報を少しずつ整理できます。" },
+    preparing: { label: "出品準備中", icon: "clipboard-check", className: "amber", copy: "写真や状態説明の抜けを確認しやすくします。" },
+    sold: { label: "売却済み", icon: "archive", className: "green", copy: "手放した記録として保存されています。" },
+  };
+  const SALE_CHECKLIST_ITEMS = [
+    ["frame", "フレーム傷の確認"],
+    ["components", "コンポ構成の確認"],
+    ["wheels", "ホイール/タイヤ状態"],
+    ["brakes", "ブレーキ状態"],
+    ["accessories", "付属品"],
+    ["registration", "防犯登録/譲渡関連メモ"],
+    ["photos", "写真撮影"],
+    ["test", "動作確認"],
+  ];
+  const SALE_DEFAULT_ACCESSORIES = [
+    ["charger", "充電器"],
+    ["light", "ライト"],
+    ["bottleCage", "ボトルケージ"],
+    ["pedals", "ペダル"],
+    ["spares", "予備パーツ"],
+    ["warranty", "保証書"],
+    ["manual", "説明書"],
+  ];
+  const SALE_SEVERITY_META = {
+    scratch: { label: "小傷", className: "low" },
+    note: { label: "要説明", className: "medium" },
+    repair: { label: "要修理", className: "high" },
+  };
+
+  const defaultSaleData = () => ({
+    status: "not_considered",
+    askingPriceJPY: "",
+    marketMemo: "",
+    checklist: Object.fromEntries(SALE_CHECKLIST_ITEMS.map(([key]) => [key, false])),
+    accessories: Object.fromEntries(SALE_DEFAULT_ACCESSORIES.map(([key]) => [key, false])),
+    customAccessories: [],
+    issues: [],
+    sold: { priceJPY: "", date: "", memo: "" },
+  });
+
+  const saleDataForBike = (bikeId = currentBikeId) => {
+    const defaults = defaultSaleData();
+    const stored = bikeInfoStore[bikeId]?.sale || {};
+    const data = {
+      ...defaults,
+      ...stored,
+      checklist: { ...defaults.checklist, ...(stored.checklist || {}) },
+      accessories: { ...defaults.accessories, ...(stored.accessories || {}) },
+      customAccessories: Array.isArray(stored.customAccessories) ? stored.customAccessories : [],
+      issues: Array.isArray(stored.issues) ? stored.issues : [],
+      sold: { ...defaults.sold, ...(stored.sold || {}) },
+    };
+    bikeInfoStore[bikeId] = { ...(bikeInfoStore[bikeId] || DEFAULT_BIKE_INFO[bikeId] || {}), sale: data };
+    return data;
+  };
+
+  const saveSaleData = (bikeId = currentBikeId, options = {}) => {
+    saveBikeInfoStore();
+    if (options.refreshHome) refreshBikeCards();
+  };
+
+  const saleRecentMaintenanceDate = (bikeId) => {
+    const dates = maintenanceHistory
+      .filter((item) => item.bikeId === bikeId)
+      .map((item) => item.date || item.completedAt)
+      .filter(Boolean)
+      .sort((a, b) => String(b).localeCompare(String(a)));
+    return dates[0] || "";
+  };
+
+  const salePartReplacementCount = (bikeId) => {
+    const installedParts = partsForBike(bikeId).filter((part) => part.installDate).length;
+    const historyParts = maintenanceHistory.filter((item) => item.bikeId === bikeId && String(item.workType || item.title || "").includes("交換")).length;
+    return installedParts + historyParts;
+  };
+
+  const saleAccessoriesText = (sale) => {
+    const base = SALE_DEFAULT_ACCESSORIES
+      .filter(([key]) => sale.accessories[key])
+      .map(([, label]) => label);
+    const custom = sale.customAccessories.filter((item) => item.checked !== false).map((item) => item.label);
+    return [...base, ...custom].filter(Boolean);
+  };
+
+  const saleListingText = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    const info = bikeInfoStore[bikeId] || {};
+    const sale = saleDataForBike(bikeId);
+    const parts = overviewMainParts(bikeId, ensureBikeComponents(bikeId))
+      .map((item) => `${item.label}: ${item.detail}`)
+      .filter((line) => !line.includes("登録なし"));
+    const recentMaintenance = collectDetailHistory(bikeId)
+      .filter((item) => ["maintenance", "part"].includes(item.type))
+      .slice(0, 4)
+      .map((item) => `・${formatDisplayDate(item.date, unitSettings.dateFormat)} ${item.title}`);
+    const issues = sale.issues.map((item) => {
+      const meta = SALE_SEVERITY_META[item.severity] || SALE_SEVERITY_META.note;
+      return `・${meta.label}: ${item.text}`;
+    });
+    const accessories = saleAccessoriesText(sale);
+    const lines = [
+      `${displayBikeName(bikeId, bike.name)} の出品説明メモ`,
+      "",
+      `車体: ${[info.brand, info.model, info.year].filter(hasDisplayValue).join(" ") || displayBikeName(bikeId, bike.name)}`,
+      `走行距離: ${optionalDistanceDisplay(bike.distance)}`,
+      info.purchaseDate ? `購入日: ${formatDisplayDate(info.purchaseDate, unitSettings.dateFormat)}` : "",
+      sale.askingPriceJPY ? `希望売却価格: ${formatCurrency(parseNumber(sale.askingPriceJPY), unitSettings)}` : "",
+      "",
+      "主なパーツ",
+      parts.length ? parts.map((line) => `・${line}`).join("\n") : "・未登録",
+      "",
+      "整備履歴",
+      recentMaintenance.length ? recentMaintenance.join("\n") : "・必要に応じて追記してください",
+      "",
+      "傷や注意点",
+      issues.length ? issues.join("\n") : "・目立つ傷や不具合は確認中です",
+      "",
+      "付属品",
+      accessories.length ? accessories.map((item) => `・${item}`).join("\n") : "・付属品は確認中です",
+      sale.marketMemo ? `\n相場メモ\n${sale.marketMemo}` : "",
+    ].filter((line) => line !== "");
+    return lines.join("\n");
+  };
+
+  const saleValueRows = (bikeId, sale) => {
+    const bike = bikes[bikeId] || {};
+    const info = bikeInfoStore[bikeId] || {};
+    const costSummary = overviewCostSummary(bikeId);
+    return [
+      ["購入価格", hasDisplayValue(info.purchasePriceJPY) ? formatCurrency(parseNumber(info.purchasePriceJPY), unitSettings) : "未設定"],
+      ["購入日", info.purchaseDate ? formatDisplayDate(info.purchaseDate, unitSettings.dateFormat) : "未設定"],
+      ["総走行距離", optionalDistanceDisplay(bike.distance)],
+      ["今年の維持費", formatCurrency(costSummary.total, unitSettings)],
+      ["パーツ交換履歴数", `${salePartReplacementCount(bikeId)}件`],
+      ["直近整備日", saleRecentMaintenanceDate(bikeId) ? formatDisplayDate(saleRecentMaintenanceDate(bikeId), unitSettings.dateFormat) : "未記録"],
+      ["希望売却価格", `<input class="sale-inline-input" data-sale-field="askingPriceJPY" inputmode="numeric" value="${escapeHtml(String(sale.askingPriceJPY || ""))}" placeholder="未設定">`],
+      ["相場メモ", `<textarea class="sale-inline-textarea" data-sale-field="marketMemo" rows="3" placeholder="相場や比較した出品をメモ">${escapeHtml(sale.marketMemo || "")}</textarea>`],
+    ];
+  };
+
+  const salePanelMarkup = (bikeId = currentBikeId) => {
+    const sale = saleDataForBike(bikeId);
+    const status = SALE_STATUS_META[sale.status] || SALE_STATUS_META.not_considered;
+    const checkedCount = SALE_CHECKLIST_ITEMS.filter(([key]) => sale.checklist[key]).length;
+    const listing = saleListingText(bikeId);
+    return `
+      <div class="sale-tab">
+        <article class="sale-status-card ${status.className}">
+          <div class="sale-status-main">
+            <span><i data-lucide="${status.icon}"></i></span>
+            <div><p>売却準備ステータス</p><h2>${status.label}</h2><small>${status.copy}</small></div>
+          </div>
+          <div class="sale-status-actions">
+            ${Object.entries(SALE_STATUS_META).map(([key, meta]) => `<button class="${sale.status === key ? "active" : ""}" data-sale-status="${key}" type="button">${meta.label}</button>`).join("")}
+          </div>
+        </article>
+
+        <article class="sale-card">
+          <div class="section-head compact"><h2>価値サマリー</h2><span>記録整理</span></div>
+          <div class="sale-value-grid">
+            ${saleValueRows(bikeId, sale).map(([label, value]) => `<label class="sale-value-row"><span>${label}</span><strong>${value}</strong></label>`).join("")}
+          </div>
+        </article>
+
+        <article class="sale-card">
+          <div class="section-head compact"><h2>出品前チェックリスト</h2><span>${checkedCount}/${SALE_CHECKLIST_ITEMS.length}</span></div>
+          <div class="sale-checklist">
+            ${SALE_CHECKLIST_ITEMS.map(([key, label]) => `<button class="${sale.checklist[key] ? "checked" : ""}" data-sale-check="${key}" type="button"><i data-lucide="${sale.checklist[key] ? "check-circle-2" : "circle"}"></i><span>${label}</span></button>`).join("")}
+          </div>
+        </article>
+
+        <article class="sale-card">
+          <div class="section-head compact"><h2>付属品リスト</h2><span>必要なものだけ</span></div>
+          <div class="sale-accessory-grid">
+            ${SALE_DEFAULT_ACCESSORIES.map(([key, label]) => `<button class="${sale.accessories[key] ? "checked" : ""}" data-sale-accessory="${key}" type="button"><i data-lucide="${sale.accessories[key] ? "check" : "plus"}"></i>${label}</button>`).join("")}
+            ${sale.customAccessories.map((item) => `<button class="${item.checked !== false ? "checked" : ""}" data-sale-custom-accessory="${escapeHtml(item.id)}" type="button"><i data-lucide="${item.checked !== false ? "check" : "plus"}"></i>${escapeHtml(item.label)}<em data-sale-delete-accessory="${escapeHtml(item.id)}">×</em></button>`).join("")}
+          </div>
+          <div class="sale-add-row"><input class="js-sale-accessory-label" placeholder="自由追加"><button class="mini-action js-sale-add-accessory" type="button">追加</button></div>
+        </article>
+
+        <article class="sale-card">
+          <div class="section-head compact"><h2>傷・不具合メモ</h2><span>説明用</span></div>
+          <div class="sale-issue-list">
+            ${sale.issues.map((item) => { const meta = SALE_SEVERITY_META[item.severity] || SALE_SEVERITY_META.note; return `<article><em class="${meta.className}">${meta.label}</em><p>${escapeHtml(item.text)}</p><button data-sale-delete-issue="${escapeHtml(item.id)}" type="button" aria-label="削除"><i data-lucide="x"></i></button></article>`; }).join("") || `<p class="quiet-copy">気になる点を見つけたら、短く残しておけます。</p>`}
+          </div>
+          <div class="sale-issue-form">
+            <select class="js-sale-issue-severity">${Object.entries(SALE_SEVERITY_META).map(([key, meta]) => `<option value="${key}">${meta.label}</option>`).join("")}</select>
+            <input class="js-sale-issue-text" placeholder="例: 左チェーンステーに小傷">
+            <button class="mini-action js-sale-add-issue" type="button">追加</button>
+          </div>
+          <button class="sale-photo-button" type="button"><i data-lucide="image-plus"></i>写真添付</button>
+        </article>
+
+        <article class="sale-card sale-preview-card">
+          <div class="section-head compact"><h2>出品文プレビュー</h2><span>テンプレート生成</span></div>
+          <textarea class="sale-listing-preview" readonly>${escapeHtml(listing)}</textarea>
+          <div class="sheet-actions"><button class="primary-action js-sale-copy-listing" type="button"><i data-lucide="copy"></i>コピー</button><button class="mini-action js-sale-open-sold" type="button">売却済みにする</button></div>
+        </article>
+      </div>
+    `;
+  };
+
+  const renderSaleTab = (bikeId = currentBikeId) => {
+    const panel = phone.querySelector("[data-sale-panel]");
+    if (!panel) return;
+    panel.innerHTML = salePanelMarkup(bikeId);
+    window.lucide?.createIcons();
+  };
+
+  const openSaleSheet = (bikeId = currentBikeId) => {
+    openDynamicSheet("sale-prep", "売却準備", `<div class="detail-sale-panel" data-sale-panel>${salePanelMarkup(bikeId)}</div>`, "sale-prep-bottom-sheet");
+  };
+
+  const refreshSalePreview = () => {
+    const preview = phone.querySelector(".sale-listing-preview");
+    if (preview) preview.value = saleListingText(currentBikeId);
+  };
+
+  const openSoldSheet = () => {
+    const sale = saleDataForBike(currentBikeId);
+    openDynamicSheet("sale-sold", "売却済みとして記録", `
+      <div class="form-grid sale-sold-form">
+        <label class="form-field"><span>売却価格</span><input name="priceJPY" inputmode="numeric" value="${escapeHtml(String(sale.sold.priceJPY || sale.askingPriceJPY || ""))}" placeholder="例: 180000"></label>
+        <label class="form-field"><span>売却日</span><input name="date" type="date" value="${escapeHtml(sale.sold.date || todayISO())}"></label>
+        <label class="form-field full"><span>メモ</span><textarea name="memo" rows="4" placeholder="受け渡しや譲渡関連の記録">${escapeHtml(sale.sold.memo || "")}</textarea></label>
+        <div class="simple-copy full"><p>このバイクを売却済みとして保存します。ホームでは通常のバイク情報としては目立たない位置に回します。</p></div>
+        <div class="sheet-actions full"><button class="mini-action js-close-sheet" type="button">キャンセル</button><button class="primary-action js-sale-save-sold" type="button">記録する</button></div>
+      </div>
+    `, "simple-info-sheet");
+  };
+  const openDetailHistorySheet = (historyId) => {
+    const item = collectDetailHistory(currentBikeId).find((record) => record.id === historyId);
+    if (!item) return;
+    const meta = DETAIL_HISTORY_META[item.type] || DETAIL_HISTORY_META.memo;
+    const rows = [
+      ["日付", formatDisplayDate(item.date, unitSettings.dateFormat)],
+      ["種類", meta.label],
+      item.amount > 0 ? ["金額", formatCurrency(item.amount, unitSettings)] : null,
+      item.description ? ["内容", item.description] : null,
+    ].filter(Boolean).map(([label, value]) => optionalInfoRow(label, value));
+    const rideButton = item.relatedRideId ? `<button class="mini-action js-history-open-ride" data-ride-id="${escapeHtml(item.relatedRideId)}" type="button">関連ライドを見る</button>` : "";
+    const partButton = item.relatedPartId ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(item.relatedPartId)}" type="button">関連パーツを見る</button>` : "";
+    const namedPart = !item.relatedPartId && item.relatedPartName ? partsForBike(currentBikeId).find((part) => part.name === item.relatedPartName || part.id === item.relatedPartName) : null;
+    const namedPartButton = namedPart ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(namedPart.id)}" type="button">関連パーツを見る</button>` : "";
+    openDynamicSheet("detail-history", item.title, `
+      <section class="detail-history-sheet ${meta.className}">
+        <div class="detail-history-sheet-head"><span><i data-lucide="${meta.icon}"></i></span><div><p>${meta.label}</p><h3>${escapeHtml(item.title)}</h3></div></div>
+        <div class="overview-info-grid">${rows.join("")}</div>
+        ${item.detail ? `<div class="simple-copy"><p>${escapeHtml(item.detail)}</p></div>` : ""}
+        ${item.tags?.length ? `<div class="detail-history-tags sheet-tags">${detailHistoryTagsHtml(item.tags)}</div>` : ""}
+        ${rideButton || partButton || namedPartButton ? `<div class="sheet-actions">${rideButton}${partButton || namedPartButton}</div>` : ""}
+      </section>
+    `, "detail-history-bottom-sheet");
+  };
+
+  const partStatusMeta = (status) => ({
+    ...(PART_STATUS_META[status] || PART_STATUS_META.good),
+    label: {
+      good: "\u826f\u597d",
+      needs_check: "\u8981\u78ba\u8a8d",
+      caution: "\u6ce8\u610f",
+      replacement_candidate: "\u4ea4\u63db\u8fd1\u3044",
+      needs_service: "\u8981\u6574\u5099",
+    }[status] || "\u8981\u78ba\u8a8d",
+  });
+
+  const PART_CATEGORY_ORDER_DETAIL = ["drivetrain", "brake", "wheel", "cockpit", "frame", "electronic", "other"];
+  const PART_CATEGORY_DETAIL_META = {
+    drivetrain: { label: "\u99c6\u52d5\u7cfb", icon: "settings-2" },
+    brake: { label: "\u5236\u52d5\u7cfb", icon: "disc-3" },
+    wheel: { label: "\u8db3\u56de\u308a", icon: "circle-dot" },
+    cockpit: { label: "\u64cd\u4f5c\u7cfb", icon: "sliders-horizontal" },
+    frame: { label: "\u30d5\u30ec\u30fc\u30e0\u5468\u308a", icon: "frame" },
+    electronic: { label: "\u96fb\u5b50\u7cfb", icon: "zap" },
+    other: { label: "\u305d\u306e\u4ed6", icon: "boxes" },
+  };
+  const PART_VIEW_MODES = [
+    ["status", "\u72b6\u614b\u9806"],
+    ["category", "\u30ab\u30c6\u30b4\u30ea\u9806"],
+    ["distance", "\u4f7f\u7528\u8ddd\u96e2\u9806"],
+    ["target", "\u4ea4\u63db\u76ee\u5b89\u9806"],
+  ];
+  const PART_STATUS_RANK = { needs_service: 0, replacement_candidate: 1, needs_check: 2, caution: 3, good: 4 };
+
+  const partCategoryMeta = (category) => PART_CATEGORY_DETAIL_META[category] || PART_CATEGORY_DETAIL_META.other;
+  const partSpecText = (part) => [part.brand, part.grade, part.model].filter(hasDisplayValue).join(" / ") || "\u672a\u8a2d\u5b9a";
+  const partUsageKm = (part) => Number(part.usageDistanceKm ?? part.usageKm ?? Math.max(0, parseNumber(bikes[part.bikeId || currentBikeId]?.distance) - parseNumber(part.installedDistanceKm || 0))) || 0;
+  const partTargetKm = (part) => Number(part.replacementTargetKm ?? part.recommendedKm ?? parseNumber(part.replacementTarget)) || 0;
+  const partCostTotal = (part, bikeId = currentBikeId) => sumCostItems(collectCostData().filter((item) => item.bikeId === bikeId && [item.relatedPart, item.part, item.title].some((value) => String(value || "").includes(part.name || part.id))));
+  const partProgress = (part) => {
+    const target = partTargetKm(part);
+    if (!target) return 0;
+    return Math.min(100, Math.max(0, Math.round((partUsageKm(part) / target) * 100)));
+  };
+
+  const partsForBike = (bikeId = currentBikeId, includeHidden = false) => {
+    if (!isPresetBike(bikeId) && !DETAIL_PARTS.some((part) => part.bikeId === bikeId)) return [];
+    return DETAIL_PARTS
+      .filter((part) => !part.bikeId || part.bikeId === bikeId)
+      .filter((part) => includeHidden || !part.hidden)
+      .map((part) => ({ ...part, bikeId }));
+  };
+
+  const sortedPartsForView = (parts) => [...parts].sort((a, b) => {
+    if (partsEditMode) return (a.order ?? 0) - (b.order ?? 0);
+    if (partViewMode === "category") return PART_CATEGORY_ORDER_DETAIL.indexOf(a.category || "other") - PART_CATEGORY_ORDER_DETAIL.indexOf(b.category || "other") || a.name.localeCompare(b.name);
+    if (partViewMode === "distance") return partUsageKm(b) - partUsageKm(a);
+    if (partViewMode === "target") return (partTargetKm(a) || Number.MAX_SAFE_INTEGER) - (partTargetKm(b) || Number.MAX_SAFE_INTEGER);
+    return (PART_STATUS_RANK[a.status] ?? 9) - (PART_STATUS_RANK[b.status] ?? 9) || partUsageKm(b) - partUsageKm(a);
+  });
+
+  const renderPartCard = (part, bikeId = currentBikeId) => {
+    const status = partStatusMeta(part.status);
+    const target = partTargetKm(part);
+    const usage = partUsageKm(part);
+    const cost = partCostTotal(part, bikeId);
+    return `
+      <article class="part-card ${status.className} ${partsEditMode ? "is-editing" : ""}" data-part-id="${escapeHtml(part.id)}">
+        ${partsEditMode ? `<button class="part-drag-handle js-part-move" data-part-id="${escapeHtml(part.id)}" data-direction="up" type="button" aria-label="\u4e0a\u3078"><i data-lucide="grip-vertical"></i></button>` : ""}
+        <button class="part-card-main js-part-detail" data-part-id="${escapeHtml(part.id)}" type="button">
+          <span class="part-icon"><i data-lucide="${part.icon || partCategoryMeta(part.category).icon}"></i></span>
+          <span class="part-copy">
+            <span class="part-title-row"><strong>${escapeHtml(part.name || "\u540d\u79f0\u672a\u8a2d\u5b9a")}</strong><em class="part-status ${status.className}">${status.label}</em>${part.memo ? `<i class="part-note-icon" data-lucide="message-square-text"></i>` : ""}</span>
+            <span class="part-spec">${escapeHtml(partSpecText(part))}</span>
+            <span class="part-meta-line"><span>\u4f7f\u7528 ${formatDistance(usage, unitSettings, 0)}</span><span>\u76ee\u5b89 ${target ? formatDistance(target, unitSettings, 0) : "\u672a\u8a2d\u5b9a"}</span></span>
+            <span class="part-progress-line"><span style="width:${partProgress(part)}%"></span></span>
+            <span class="part-meta-line subtle"><span>\u524d\u56de\u4ea4\u63db ${part.installDate ? formatDisplayDate(part.installDate, unitSettings.dateFormat) : "\u672a\u8a18\u9332"}</span><span>\u95a2\u9023\u8cbb\u7528 ${cost ? formatCurrency(cost, unitSettings) : "\u306a\u3057"}</span></span>
+          </span>
+          <i class="part-chevron" data-lucide="chevron-right"></i>
+        </button>
+      </article>
+    `;
+  };
+
+  const renderPartsTab = (bikeId = currentBikeId) => {
+    const list = phone.querySelector(".detail-parts-list");
+    if (!list) return;
+    const parts = partsForBike(bikeId);
+    const summary = {
+      total: parts.length,
+      check: parts.filter((part) => ["needs_check", "caution", "replacement_candidate"].includes(part.status)).length,
+      service: parts.filter((part) => part.status === "needs_service").length,
+      good: parts.filter((part) => part.status === "good").length,
+    };
+    const ordered = sortedPartsForView(parts);
+    const groupHtml = (groupParts, title = "") => `
+      <section class="parts-card-list">
+        ${title ? `<h3 class="parts-group-title">${title}</h3>` : ""}
+        ${groupParts.map((part) => renderPartCard(part, bikeId)).join("")}
+      </section>
+    `;
+    const body = partViewMode === "category"
+      ? PART_CATEGORY_ORDER_DETAIL.map((category) => {
+          const categoryParts = ordered.filter((part) => (part.category || "other") === category);
+          if (!categoryParts.length) return "";
+          const meta = partCategoryMeta(category);
+          return groupHtml(categoryParts, `<i data-lucide="${meta.icon}"></i>${meta.label}<span>${categoryParts.length}</span>`);
+        }).join("")
+      : groupHtml(ordered);
+    list.innerHTML = `
+      <div class="parts-topline is-production">
+        <div class="parts-summary-grid four-up">
+          <article class="registered"><i data-lucide="boxes"></i><span>\u767b\u9332\u30d1\u30fc\u30c4</span><strong>${summary.total}</strong></article>
+          <article class="needs-check"><i data-lucide="search-check"></i><span>\u8981\u78ba\u8a8d</span><strong>${summary.check}</strong></article>
+          <article class="needs-service"><i data-lucide="wrench"></i><span>\u8981\u6574\u5099</span><strong>${summary.service}</strong></article>
+          <article class="good"><i data-lucide="shield-check"></i><span>\u826f\u597d</span><strong>${summary.good}</strong></article>
+        </div>
+        <div class="parts-control-row">
+          <div class="parts-view-switch" role="tablist">${PART_VIEW_MODES.map(([value, label]) => `<button class="${partViewMode === value ? "active" : ""}" data-part-view="${value}" type="button">${label}</button>`).join("")}</div>
+          <button class="parts-manage-button js-parts-manage" type="button" aria-label="\u30d1\u30fc\u30c4\u7ba1\u7406"><i data-lucide="more-horizontal"></i></button>
+        </div>
+        ${partsEditMode ? `<div class="parts-edit-strip"><i data-lucide="grip-vertical"></i><span>\u7de8\u96c6\u30e2\u30fc\u30c9\u4e2d</span><button class="js-parts-edit-toggle" type="button">\u5b8c\u4e86</button></div>` : ""}
+      </div>
+      ${parts.length ? body : `<div class="empty-state compact-empty parts-empty"><i data-lucide="settings-2"></i><h3>\u30d1\u30fc\u30c4\u304c\u767b\u9332\u3055\u308c\u3066\u3044\u307e\u305b\u3093</h3><p>\u30c1\u30a7\u30fc\u30f3\u3084\u30bf\u30a4\u30e4\u3092\u767b\u9332\u3059\u308b\u3068\u72b6\u614b\u7ba1\u7406\u3067\u304d\u307e\u3059</p><button class="primary-action js-part-add" type="button">\u30d1\u30fc\u30c4\u3092\u8ffd\u52a0</button></div>`}
+    `;
+    window.lucide?.createIcons();
+  };
+
+  const findDetailPart = (partId, includeHidden = true) => partsForBike(currentBikeId, includeHidden).find((item) => item.id === partId) || DETAIL_PARTS.find((item) => item.id === partId);
+  const partHistoryItems = (part, bikeId = currentBikeId) => maintenanceHistory.filter((item) => (!item.bikeId || item.bikeId === bikeId) && [item.part, item.title, item.note].some((value) => String(value || "").includes(part.name || part.id))).slice(0, 5);
+  const partCostItems = (part, bikeId = currentBikeId) => collectCostData().filter((item) => item.bikeId === bikeId && [item.relatedPart, item.part, item.title].some((value) => String(value || "").includes(part.name || part.id))).slice(0, 5);
+
+  const openPartDetailSheet = (partId) => {
+    const part = findDetailPart(partId);
+    if (!part) return;
+    const status = partStatusMeta(part.status);
+    const history = partHistoryItems(part);
+    const costs = partCostItems(part);
+    openDynamicSheet("part-detail", part.name || "\u30d1\u30fc\u30c4\u8a73\u7d30", `
+      <div class="part-detail-sheet" data-part-id="${escapeHtml(part.id)}">
+        <div class="part-detail-hero ${status.className}"><span class="part-icon"><i data-lucide="${part.icon || partCategoryMeta(part.category).icon}"></i></span><div><strong>${escapeHtml(part.name || "\u540d\u79f0\u672a\u8a2d\u5b9a")}</strong><p>${escapeHtml(partSpecText(part))}</p></div><em class="part-status ${status.className}">${status.label}</em></div>
+        <div class="bike-info-list compact">
+          ${optionalInfoRow("\u30ab\u30c6\u30b4\u30ea", part.category, partCategoryMeta(part.category).label)}
+          ${optionalInfoRow("\u4f7f\u7528\u8ddd\u96e2", partUsageKm(part), formatDistance(partUsageKm(part), unitSettings, 0))}
+          ${optionalInfoRow("\u4ea4\u63db\u76ee\u5b89", partTargetKm(part), formatDistance(partTargetKm(part), unitSettings, 0))}
+          ${optionalInfoRow("\u524d\u56de\u4ea4\u63db\u65e5", part.installDate, formatDisplayDate(part.installDate, unitSettings.dateFormat))}
+          ${optionalInfoRow("\u53d6\u4ed8\u6642\u8ddd\u96e2", part.installedDistanceKm, formatDistance(parseNumber(part.installedDistanceKm), unitSettings, 0))}
+          ${optionalInfoRow("\u4fa1\u683c", part.priceJPY, formatCurrency(parseNumber(part.priceJPY), unitSettings))}
+        </div>
+        <section class="part-detail-block"><h3>\u6574\u5099\u5c65\u6b74</h3>${history.map((item) => `<article><span>${formatDisplayDate(item.date || item.completedAt || todayISO(), unitSettings.dateFormat)}</span><strong>${escapeHtml(item.title || item.work || "\u6574\u5099")}</strong><p>${escapeHtml(item.note || "")}</p></article>`).join("") || `<p>\u5c65\u6b74\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002</p>`}</section>
+        <section class="part-detail-block"><h3>\u8cbb\u7528</h3>${costs.map((item) => `<article><span>${formatDisplayDate(item.date, unitSettings.dateFormat)}</span><strong>${escapeHtml(item.title)}</strong><p>${formatCurrency(costAmount(item), unitSettings)}</p></article>`).join("") || `<p>\u95a2\u9023\u8cbb\u7528\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002</p>`}</section>
+        ${part.memo ? `<div class="simple-copy"><p><i data-lucide="message-square-text"></i> ${escapeHtml(part.memo)}</p></div>` : ""}
+        <div class="sheet-actions part-detail-actions detail-primary-actions"><button class="primary-action compact js-part-edit" data-part-id="${escapeHtml(part.id)}" type="button"><i data-lucide="pencil"></i>\u7de8\u96c6</button><button class="mini-action primary js-part-replace" data-part-id="${escapeHtml(part.id)}" type="button">\u4ea4\u63db\u8a18\u9332</button><button class="icon-button subtle-icon js-part-menu" data-part-id="${escapeHtml(part.id)}" type="button" aria-label="\u30d1\u30fc\u30c4\u306e\u305d\u306e\u4ed6\u64cd\u4f5c"><i data-lucide="more-horizontal"></i></button></div>
+      </div>
+    `, "part-detail-bottom-sheet");
+    window.lucide?.createIcons();
+  };
+
+  const partFormHtml = (part = null) => {
+    const selectedCategory = part?.category || "drivetrain";
+    const selectedStatus = part?.status || "good";
+    return `
+      <div class="form-grid part-edit-sheet" data-part-id="${escapeHtml(part?.id || "")}">
+        <label class="form-field"><span>\u30ab\u30c6\u30b4\u30ea</span><select name="category">${PART_CATEGORY_ORDER_DETAIL.map((value) => `<option value="${value}" ${selectedCategory === value ? "selected" : ""}>${partCategoryMeta(value).label}</option>`).join("")}</select></label>
+        <label class="form-field"><span>\u72b6\u614b</span><select name="status">${Object.entries(PART_STATUS_META).map(([value, meta]) => `<option value="${value}" ${selectedStatus === value ? "selected" : ""}>${meta.label}</option>`).join("")}</select></label>
+        <label class="form-field full"><span>\u30d1\u30fc\u30c4\u540d</span><input name="name" value="${escapeHtml(part?.name || "")}" placeholder="\u30c1\u30a7\u30fc\u30f3"></label>
+        <label class="form-field"><span>\u30d6\u30e9\u30f3\u30c9</span><input name="brand" value="${escapeHtml(part?.brand || "")}"></label>
+        <label class="form-field"><span>\u30b0\u30ec\u30fc\u30c9</span><input name="grade" value="${escapeHtml(part?.grade || "")}"></label>
+        <label class="form-field full"><span>\u30e2\u30c7\u30eb\u540d</span><input name="model" value="${escapeHtml(part?.model || "")}"></label>
+        <label class="form-field"><span>\u53d6\u4ed8\u65e5</span><input name="installDate" type="date" value="${escapeHtml(part?.installDate || todayISO())}"></label>
+        <label class="form-field"><span>\u53d6\u4ed8\u6642\u8ddd\u96e2</span><input name="installedDistanceKm" inputmode="numeric" value="${escapeHtml(part?.installedDistanceKm ?? "")}" placeholder="0"></label>
+        <label class="form-field"><span>\u4ea4\u63db\u76ee\u5b89\u8ddd\u96e2</span><input name="replacementTargetKm" inputmode="numeric" value="${escapeHtml(partTargetKm(part || {}) || "")}" placeholder="3000"></label>
+        <label class="form-field"><span>\u4fa1\u683c</span><input name="priceJPY" inputmode="numeric" value="${escapeHtml(part?.priceJPY || "")}" placeholder="8500"></label>
+        <label class="form-field full"><span>\u30e1\u30e2</span><textarea name="memo" rows="3">${escapeHtml(part?.memo || "")}</textarea></label>
+        <label class="form-field full checkbox-field"><input name="visible" type="checkbox" ${part?.hidden ? "" : "checked"}> <span>\u8868\u793a\u3059\u308b</span></label>
+        <div class="sheet-actions full"><button class="primary-action js-save-part-edit" type="button">\u4fdd\u5b58\u3059\u308b</button><button class="danger-action js-close-sheet" type="button">\u30ad\u30e3\u30f3\u30bb\u30eb</button></div>
+      </div>
+    `;
+  };
+
+  const openPartEditSheet = (partId = "") => {
+    const part = partId ? findDetailPart(partId) : null;
+    openDynamicSheet("part-edit", part ? "\u30d1\u30fc\u30c4\u7de8\u96c6" : "\u30d1\u30fc\u30c4\u8ffd\u52a0", partFormHtml(part), "part-edit-bottom-sheet");
+    window.lucide?.createIcons();
+  };
+
+  const savePartEdit = () => {
+    const sheet = phone.querySelector(".part-edit-sheet");
+    if (!sheet) return;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input:not([type='checkbox']), select, textarea")].map((field) => [field.name, field.value.trim()]));
+    const visible = Boolean(sheet.querySelector("[name='visible']")?.checked);
+    if (!data.name) return showToast("\u30d1\u30fc\u30c4\u540d\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044");
+    const id = sheet.dataset.partId || `part-${Date.now()}`;
+    const existingIndex = DETAIL_PARTS.findIndex((item) => item.id === id);
+    const existing = DETAIL_PARTS[existingIndex] || {};
+    const record = {
+      ...existing,
+      id,
+      bikeId: existing.bikeId || currentBikeId,
+      category: data.category || "other",
+      name: data.name,
+      brand: data.brand,
+      grade: data.grade,
+      model: data.model,
+      status: data.status || "good",
+      installDate: data.installDate,
+      installedDistanceKm: data.installedDistanceKm === "" ? "" : Number(data.installedDistanceKm),
+      replacementTargetKm: data.replacementTargetKm === "" ? "" : Number(data.replacementTargetKm),
+      replacementTarget: data.replacementTargetKm ? `${data.replacementTargetKm} km` : existing.replacementTarget || "",
+      priceJPY: data.priceJPY === "" ? "" : Number(data.priceJPY),
+      memo: data.memo,
+      hidden: !visible,
+      icon: existing.icon || partCategoryMeta(data.category).icon,
+      order: existing.order ?? DETAIL_PARTS.length,
+    };
+    if (existingIndex >= 0) DETAIL_PARTS.splice(existingIndex, 1, record);
+    else DETAIL_PARTS.push(record);
+    saveDetailParts();
+    closeAllSheets();
+    renderPartsTab(currentBikeId);
+    renderDetailOverview(currentBikeId);
+    renderDetailHistory(currentBikeId);
+    showToast(existingIndex >= 0 ? "\u30d1\u30fc\u30c4\u3092\u66f4\u65b0\u3057\u307e\u3057\u305f" : "\u30d1\u30fc\u30c4\u3092\u8ffd\u52a0\u3057\u307e\u3057\u305f");
+  };
+
+  const openPartReplacementSheet = (partId) => {
+    const part = findDetailPart(partId);
+    if (!part) return;
+    openDynamicSheet("part-replace", "\u4ea4\u63db\u8a18\u9332", `
+      <div class="form-grid part-replace-sheet" data-part-id="${escapeHtml(part.id)}">
+        <label class="form-field"><span>\u4ea4\u63db\u65e5</span><input name="date" type="date" value="${todayISO()}"></label>
+        <label class="form-field"><span>\u4ea4\u63db\u6642\u8ddd\u96e2</span><input name="distanceKm" inputmode="numeric" value="${parseNumber(bikes[currentBikeId]?.distance)}"></label>
+        <label class="form-field"><span>\u65b0\u3057\u3044\u30d6\u30e9\u30f3\u30c9</span><input name="brand" value="${escapeHtml(part.brand || "")}"></label>
+        <label class="form-field"><span>\u65b0\u3057\u3044\u30e2\u30c7\u30eb</span><input name="model" value="${escapeHtml(part.model || "")}"></label>
+        <label class="form-field"><span>\u91d1\u984d</span><input name="amount" inputmode="numeric" placeholder="0"></label>
+        <label class="form-field full"><span>\u30e1\u30e2</span><textarea name="memo" rows="3"></textarea></label>
+        <div class="sheet-actions full"><button class="primary-action js-save-part-replace" type="button">\u4ea4\u63db\u3092\u8a18\u9332</button><button class="danger-action js-close-sheet" type="button">\u30ad\u30e3\u30f3\u30bb\u30eb</button></div>
+      </div>
+    `, "part-edit-bottom-sheet");
+  };
+
+  const savePartReplacement = () => {
+    const sheet = phone.querySelector(".part-replace-sheet");
+    if (!sheet) return;
+    const part = DETAIL_PARTS.find((item) => item.id === sheet.dataset.partId);
+    if (!part) return;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input, textarea")].map((field) => [field.name, field.value.trim()]));
+    const amount = parseNumber(data.amount);
+    Object.assign(part, {
+      brand: data.brand || part.brand,
+      model: data.model || part.model,
+      installDate: data.date || todayISO(),
+      installedDistanceKm: data.distanceKm === "" ? parseNumber(bikes[currentBikeId]?.distance) : Number(data.distanceKm),
+      usageDistanceKm: 0,
+      status: "good",
+      memo: data.memo || part.memo,
+    });
+    const historyRecord = { id: `hist-part-${part.id}-${Date.now()}`, bikeId: currentBikeId, bikeName: bikes[currentBikeId]?.name || "BIKE", part: part.name, title: `${part.name} \u4ea4\u63db`, date: part.installDate, note: data.memo || partSpecText(part), workType: "\u4ea4\u63db", icon: part.icon || "settings-2", cost: costRecord(amount, "JPY", part.installDate) };
+    maintenanceHistory.unshift(historyRecord);
+    const existingMaintenance = maintenanceItems.find((item) => item.id === `part-${part.id}`);
+    const maintenanceRecord = { id: `part-${part.id}`, bikeId: currentBikeId, part: part.id, title: `${part.name} \u78ba\u8a8d`, triggerType: "distance", dueKm: Number(part.installedDistanceKm || 0) + Math.max(100, partTargetKm(part) || 1000), currentKm: parseNumber(bikes[currentBikeId]?.distance), status: "checked_ok", checkedAt: todayISO(), nextCheckKm: Number(part.installedDistanceKm || 0) + Math.max(100, partTargetKm(part) || 1000), nextCheckDate: null, snoozedUntil: null, snoozedUntilKm: null, completedAt: part.installDate, note: data.memo || "", intervalKm: partTargetKm(part) || 1000, lastNotifiedAt: null };
+    if (existingMaintenance) Object.assign(existingMaintenance, maintenanceRecord);
+    else maintenanceItems.unshift(maintenanceRecord);
+    if (amount > 0) costsData = [{ id: `cost-part-${part.id}-${Date.now()}`, bikeId: currentBikeId, category: "parts", categoryLabel: "\u30d1\u30fc\u30c4", relatedPart: part.name, part: part.name, title: `${part.name} \u4ea4\u63db`, date: part.installDate, baseAmountJPY: amount, originalAmount: amount, originalCurrency: "JPY", memo: data.memo || "", source: "part-replacement" }, ...collectCostData()];
+    saveDetailParts();
+    saveMaintenanceState();
+    saveStoredList(COSTS_STORAGE_KEY, costsData);
+    closeAllSheets();
+    renderPartsTab(currentBikeId);
+    renderDetailOverview(currentBikeId);
+    renderDetailHistory(currentBikeId);
+    showToast("\u4ea4\u63db\u3092\u8a18\u9332\u3057\u307e\u3057\u305f");
+  };
+
+  const openPartMaintenanceRecord = (partId) => {
+    const part = findDetailPart(partId);
+    openMaintenanceRecordSheet();
+    const form = phone.querySelector(".maintenance-form-sheet");
+    if (!part || !form) return;
+    const partSelect = form.querySelector('[name="part"]');
+    if (partSelect && [...partSelect.options].some((option) => option.value === part.id)) partSelect.value = part.id;
+  };
+
+  const hidePart = (partId) => {
+    const part = DETAIL_PARTS.find((item) => item.id === partId);
+    if (!part) return;
+    part.hidden = true;
+    saveDetailParts();
+    closeAllSheets();
+    renderPartsTab(currentBikeId);
+    renderDetailOverview(currentBikeId);
+    showToast("\u30d1\u30fc\u30c4\u3092\u975e\u8868\u793a\u306b\u3057\u307e\u3057\u305f");
+  };
+
+  const confirmDeletePart = (partId) => {
+    const part = findDetailPart(partId);
+    if (!part) return;
+    confirmDangerAction("\u30d1\u30fc\u30c4\u3092\u524a\u9664", `${part.name} \u3092\u524a\u9664\u3057\u307e\u3059\u3002\u3053\u306e\u64cd\u4f5c\u306f\u623b\u305b\u307e\u305b\u3093\u3002`, "\u524a\u9664\u3059\u308b", () => deletePart(part.id));
+  };
+
+  const deletePart = (partId) => {
+    const index = DETAIL_PARTS.findIndex((item) => item.id === partId);
+    if (index < 0) return;
+    DETAIL_PARTS.splice(index, 1);
+    saveDetailParts();
+    closeAllSheets();
+    renderPartsTab(currentBikeId);
+    renderDetailOverview(currentBikeId);
+    showToast("\u30d1\u30fc\u30c4\u3092\u524a\u9664\u3057\u307e\u3057\u305f");
+  };
+
+  const movePart = (partId, direction) => {
+    const visible = partsForBike(currentBikeId, true);
+    const current = visible.findIndex((part) => part.id === partId);
+    const next = current + direction;
+    if (current < 0 || next < 0 || next >= visible.length) return;
+    const orderedIds = visible.map((part) => part.id);
+    [orderedIds[current], orderedIds[next]] = [orderedIds[next], orderedIds[current]];
+    orderedIds.forEach((id, index) => {
+      const part = DETAIL_PARTS.find((item) => item.id === id);
+      if (part) part.order = index;
+    });
+    saveDetailParts();
+    renderPartsTab(currentBikeId);
+  };
+
+  const DETAIL_TAB_ORDER = ["overview", "parts", "history"];
+
+  const setDetailTab = (tabName = "overview") => {
+    if (!DETAIL_TAB_ORDER.includes(tabName)) tabName = "overview";
+    const tabIndex = Math.max(0, DETAIL_TAB_ORDER.indexOf(tabName));
+    phone.querySelectorAll(".detail-tabs").forEach((tabs) => {
+      tabs.classList.remove("is-swiping", "has-preview");
+      tabs.style.setProperty("--detail-tab-index", tabIndex);
+      tabs.style.setProperty("--detail-tab-position", tabIndex);
+    });
+    phone.querySelectorAll(".detail-tabs button").forEach((button) => button.classList.toggle("active", button.dataset.detailTab === tabName));
+    phone.querySelectorAll(".detail-tabs button").forEach((button) => button.classList.remove("preview"));
+    phone.querySelectorAll("[data-detail-panel]").forEach((panel) => { panel.hidden = panel.dataset.detailPanel !== tabName; });
+  };
+
+  const shiftDetailTab = (direction) => {
+    const currentTab = phone.querySelector(".detail-tabs .active")?.dataset.detailTab || "overview";
+    const currentIndex = DETAIL_TAB_ORDER.indexOf(currentTab);
+    const nextIndex = Math.min(DETAIL_TAB_ORDER.length - 1, Math.max(0, currentIndex + direction));
+    if (nextIndex !== currentIndex) setDetailTab(DETAIL_TAB_ORDER[nextIndex]);
+  };
+
+  const resetDetailSwipePreview = () => {
+    phone.querySelectorAll(".detail-tabs").forEach((tabs) => {
+      tabs.classList.remove("is-swiping", "has-preview");
+      const activeIndex = Math.max(0, DETAIL_TAB_ORDER.indexOf(tabs.querySelector(".active")?.dataset.detailTab || "overview"));
+      tabs.style.setProperty("--detail-tab-position", activeIndex);
+    });
+    phone.querySelectorAll(".detail-tabs button").forEach((button) => button.classList.remove("preview"));
+  };
+
+  const updateDetailSwipePreview = (event) => {
+    if (!detailSwipe || detailSwipe.pointerId !== event.pointerId) return;
+    const dx = event.clientX - detailSwipe.x;
+    const dy = event.clientY - detailSwipe.y;
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    if (Math.abs(dy) > Math.abs(dx) * 1.15) return;
+    const tabs = phone.querySelector(".detail-tabs");
+    if (!tabs) return;
+    const width = Math.max(1, tabs.getBoundingClientRect().width);
+    const rawProgress = -dx / width;
+    const targetPosition = Math.min(DETAIL_TAB_ORDER.length - 1, Math.max(0, detailSwipe.startIndex + rawProgress));
+    const candidateDirection = targetPosition > detailSwipe.startIndex ? 1 : targetPosition < detailSwipe.startIndex ? -1 : 0;
+    const candidateIndex = Math.min(DETAIL_TAB_ORDER.length - 1, Math.max(0, detailSwipe.startIndex + candidateDirection));
+    const crossedHalf = Math.abs(targetPosition - detailSwipe.startIndex) >= 0.32 && candidateIndex !== detailSwipe.startIndex;
+    tabs.classList.add("is-swiping");
+    tabs.classList.toggle("has-preview", crossedHalf);
+    tabs.style.setProperty("--detail-tab-position", targetPosition.toFixed(3));
+    tabs.querySelectorAll("button").forEach((button) => button.classList.toggle("preview", crossedHalf && button.dataset.detailTab === DETAIL_TAB_ORDER[candidateIndex]));
+  };
+
+  const setDetailBike = (key = currentBikeId) => {
+    const bike = bikes[key] || bikes[Object.keys(bikes)[0]];
+    if (!bike) return;
+    currentBikeId = key;
+    const screen = phone.querySelector('[data-screen="detail"]');
+    screen.dataset.currentBike = key;
+    const bikeName = displayBikeName(key, bike.name);
+    screen.querySelector(".detail-bike-image").src = bike.image || EMPTY_BIKE_IMAGE;
+    screen.querySelector(".detail-bike-image").alt = bikeName;
+    screen.querySelector(".detail-bike-name").textContent = bikeName;
+    const detailDistanceText = optionalDistanceDisplay(bike.distance);
+    const [detailDistance, detailDistanceUnit] = detailDistanceText.split(" ");
+    screen.querySelector(".detail-bike-distance").innerHTML = detailDistanceUnit ? `${detailDistance} <small>${detailDistanceUnit}</small>` : detailDistanceText;
+    screen.querySelector(".detail-bike-hours").innerHTML = optionalHoursDisplay(bike.hours);
+    screen.querySelector(".detail-bike-next").textContent = optionalFallback(bike.next);
+    screen.querySelector(".detail-bike-next-sub").textContent = hasDisplayValue(bike.nextSub) ? formatDistanceText(bike.nextSub) : "未設定";
+    phone.querySelectorAll(".bike-showcase").forEach((card) => card.classList.toggle("selected", card.dataset.bike === key));
+    renderComponents(key);
+    renderBikeInfo(key);
+    renderDetailOverview(key);
+    renderDetailHistory(key);
+    renderPartsTab(key);
+    setDetailTab(phone.querySelector(".detail-tabs .active")?.dataset.detailTab || "overview");
+  };
+
+  const bikeMaintenanceUi = (key, bike) => {
+    const rawSub = String(bike.nextSub || "").trim();
+    const hasDistance = /\d/.test(rawSub);
+    const remainingKm = hasDistance ? Math.max(0, parseNumber(rawSub)) : 0;
+    const scheduledWindowKm = 500;
+    const defaults = {
+      "new-road": { tone: "blue", progress: 69, label: "154 km left", state: "ON TRACK" },
+      "aero-rs": { tone: "blue", progress: 36, label: "320 km left", state: "PLANNED" },
+      "climb-sl": { tone: "orange", progress: 82, label: "CHECK SOON", state: "SOON" },
+    };
+    let tone = defaults[key]?.tone || "blue";
+    let progress = defaults[key]?.progress || 34;
+    let label = defaults[key]?.label || (hasDisplayValue(rawSub) ? rawSub : "CHECK SOON");
+    let state = defaults[key]?.state || "PLANNED";
+
+    if (hasDistance) {
+      progress = Math.max(6, Math.min(96, Math.round(100 - (remainingKm / scheduledWindowKm) * 100)));
+      label = `${formatDistance(remainingKm, unitSettings, 0)} left`;
+      if (remainingKm <= 0) {
+        tone = "red";
+        state = "URGENT";
+        label = "SERVICE NOW";
+        progress = 100;
+      } else if (remainingKm <= 50) {
+        tone = "orange";
+        state = "OVERDUE";
+      } else if (remainingKm <= 150) {
+        tone = "amber";
+        state = "NEAR";
+      } else {
+        tone = "blue";
+        state = remainingKm >= 300 ? "PLANNED" : "ON TRACK";
+      }
+    }
+
+    const title = hasDisplayValue(bike.next) ? bike.next : "Maintenance";
+    const aria = `${title}: ${label}, ${state}`;
+    return {
+      tone,
+      progress,
+      label,
+      state,
+      html: `
+        <div class="maintenance-progress status-${tone}">
+          <span class="maintenance-distance-label"><strong>${escapeHtml(label)}</strong><span>${escapeHtml(state)}</span></span>
+          <div class="maintenance-progress-bar" role="progressbar" aria-label="${escapeHtml(aria)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}">
+            <span class="maintenance-progress-fill" style="width: ${progress}%"></span>
+          </div>
+        </div>
+      `,
+    };
+  };
+
+  const renderBikeCard = (key, bike) => {
+    const isSold = bike.status === "sold";
+    const preservedStatus = bikeInfoStore[key]?.sale?.previousBikeStatus || {};
+    const homeStatus = isSold ? preservedStatus.status || "未設定" : bike.status || "未設定";
+    const homeStatusClass = isSold ? preservedStatus.statusClass || "muted" : bike.statusClass || "muted";
+    const maintenanceUi = bikeMaintenanceUi(key, bike);
+    return `
+      <article class="bike-showcase nav-target" data-target="detail" data-bike="${key}">
+        <img src="${bike.image || EMPTY_BIKE_IMAGE}" alt="${displayBikeName(key, bike.name)}" />
+        <div class="bike-showcase-body">
+          <div class="bike-card-title">
+            <h3>${displayBikeName(key, bike.name)}</h3>
+            <span class="status-pill ${homeStatusClass}">${homeStatus}</span>
+          </div>
+          <div class="next-service status-${maintenanceUi.tone}">
+            <i data-lucide="wrench"></i>
+            <div class="next-service-copy">
+              <small>次回整備</small>
+              <b>${optionalFallback(bike.next)}</b>
+              ${maintenanceUi.html}
+            </div>
+          </div>
+          <div class="bike-support-stats">
+            <div><small>今月走行</small><strong>${formatDistance(parseNumber(bike.monthlyDistance || "0"), unitSettings, 0)}</strong></div>
+            <div><small>総走行</small><strong>${optionalDistanceDisplay(bike.distance)}</strong></div>
+            <div><small>年間維持費</small><strong>${formatCurrency(parseNumber(bike.yearlyCost || "¥0"), unitSettings)}</strong></div>
+          </div>
+        </div>
+      </article>
+    `;
+  };
+
+  const parseRideDurationSeconds = (duration) => String(duration || "0:00:00")
+    .split(":")
+    .reduce((total, part) => (total * 60) + Number(part || 0), 0);
+
+  const formatRideDurationShort = (seconds) => {
+    const safeSeconds = Math.max(0, Math.round(seconds || 0));
+    const hours = Math.floor(safeSeconds / 3600);
+    const minutes = Math.floor((safeSeconds % 3600) / 60);
+    if (!hours) return `${minutes}分`;
+    return `${hours}時間${minutes ? `${minutes}分` : ""}`;
+  };
+
+  const maintenancePartLabel = (part) => COMPONENT_TYPES.find(([key]) => key === part)?.[1] || part || "パーツ";
+
+  function maintenanceItemBody(item) {
+    if (item?.note) return item.note;
+    if (item?.status === "needs_service") return "整備が必要な状態として保存されています。記録を残すと次の目安に進みます。";
+    if (item?.status === "pending_check") return "まず状態を見て判断する項目です。問題なければ確認OKで先に進めます。";
+    if (item?.status === "snoozed") return "指定したタイミングまで確認項目を控えめに表示しています。";
+    if (item?.status === "checked_ok") return "状態確認済みです。次の確認距離まで通知を控えます。";
+    return "整備記録として保存されています。";
+  }
+
+  const dashboardStatusRank = (item) => {
+    if (item.status === "needs_service") return 0;
+    if (item.status === "pending_check") return 1;
+    if (item.status === "snoozed") return 2;
+    if (item.status === "checked_ok") return 3;
+    return 4;
+  };
+
+  const dashboardAccent = (item) => {
+    if (item.status === "needs_service") return "red";
+    if ((item.currentKm || 0) > (item.dueKm || Infinity)) return "orange";
+    if (item.status === "pending_check") return "blue";
+    if (item.status === "snoozed") return "amber";
+    if (item.status === "checked_ok") return "green";
+    return "green";
+  };
+
+  const dashboardCheckItems = () => maintenanceItems
+    .filter((item) => ["pending_check", "needs_service", "snoozed"].includes(item.status))
+    .sort((a, b) => dashboardStatusRank(a) - dashboardStatusRank(b) || (b.currentKm || 0) - (a.currentKm || 0));
+
+  const maintenanceDistanceText = (item) => {
+    if (item.status === "snoozed") {
+      if (item.snoozedUntilKm) return `${formatDistance(Math.max(0, item.snoozedUntilKm - item.currentKm), unitSettings, 0)} 後`;
+      if (item.snoozedUntil) return `${formatDisplayDate(item.snoozedUntil, unitSettings.dateFormat)} まで`;
+      return "あとで";
+    }
+    const delta = (item.currentKm || 0) - (item.dueKm || 0);
+    if (delta >= 0) return `超過 ${formatDistance(delta, unitSettings, 0)}`;
+    return `あと ${formatDistance(Math.abs(delta), unitSettings, 0)}`;
+  };
+
+  const buildTodayState = (checkItems) => {
+    const serviceCount = checkItems.filter((item) => item.status === "needs_service").length;
+    const checkCount = checkItems.filter((item) => item.status === "pending_check").length;
+    const snoozedCount = checkItems.filter((item) => item.status === "snoozed").length;
+    const overdueCount = checkItems.filter((item) => item.status !== "needs_service" && (item.currentKm || 0) > (item.dueKm || Infinity)).length;
+    if (serviceCount) return { accent: "red", icon: "wrench", text: `要整備が ${serviceCount}件あります`, sub: "まず1件だけ確認すれば大丈夫です" };
+    if (overdueCount) return { accent: "orange", icon: "circle-alert", text: `確認推奨が ${overdueCount}件あります`, sub: "交換目安を超えた項目から見ておきましょう" };
+    if (checkCount) return { accent: "blue", icon: "search-check", text: `おおむね良好。${checkCount}件だけ確認推奨`, sub: "走る前に軽く見ておくと安心です" };
+    if (snoozedCount) return { accent: "amber", icon: "clock-3", text: "あとで確認があります", sub: `${snoozedCount}件は延期中です` };
+    return { accent: "green", icon: "circle-check", text: "全体的に良好です", sub: "今日は気持ちよく走り出せます" };
+  };
+
+  const renderCheckCard = (item) => {
+    const bike = bikes[item.bikeId];
+    const meta = MAINTENANCE_STATUS_META[item.status] || MAINTENANCE_STATUS_META.pending_check;
+    return `
+      <article class="check-card ${dashboardAccent(item)} nav-target" data-target="maintenance" data-item-id="${item.id}">
+        <div class="check-card-head">
+          <i data-lucide="${meta.icon}"></i>
+          <div>
+            <h3>${maintenancePartLabel(item.part)}</h3>
+            <p>${bike?.name || "BIKE"}</p>
+          </div>
+          <strong>${maintenanceDistanceText(item)}</strong>
+        </div>
+        <p class="check-reason">${maintenanceItemBody(item)}</p>
+        <div class="check-actions">
+          <button class="mini-action js-home-check" type="button">確認する</button>
+          <button class="mini-action subtle js-home-snooze" type="button" data-item-id="${item.id}">あとで</button>
+        </div>
+      </article>
+    `;
+  };
+
+  const buildMonthlyRideSummary = () => {
+    const rides = collectRideData();
+    const latestMonth = [...rides].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.date?.slice(0, 7) || todayISO().slice(0, 7);
+    const monthRides = rides.filter((ride) => String(ride.date || "").startsWith(latestMonth));
+    const distance = monthRides.reduce((sum, ride) => sum + Number(ride.distanceKm || 0), 0);
+    const seconds = monthRides.reduce((sum, ride) => sum + parseRideDurationSeconds(ride.duration), 0);
+    const impactCount = monthRides.filter((ride) => ["rain"].includes(ride.weather) || ["mud", "gravel"].includes(ride.road) || ["hard"].includes(ride.intensity)).length;
+    return { distance, count: monthRides.length, seconds, impactCount };
+  };
+
+  const renderMonthlyRideSummary = () => {
+    const month = buildMonthlyRideSummary();
+    return `
+      <section class="dashboard-card ride-month-card">
+        <div class="dashboard-card-head">
+          <div><h3>今月のライド</h3><p>メンテに影響する走行も一緒に確認</p></div>
+          <i data-lucide="route"></i>
+        </div>
+        <div class="ride-month-grid">
+          <div><span>距離</span><strong>${formatDistance(month.distance, unitSettings, 1)}</strong></div>
+          <div><span>回数</span><strong>${month.count} 回</strong></div>
+          <div><span>総時間</span><strong>${formatRideDurationShort(month.seconds)}</strong></div>
+          <div><span>影響あり</span><strong>${month.impactCount} 回</strong></div>
+        </div>
+      </section>
+    `;
+  };
+
+  const upcomingMaintenanceItems = () => maintenanceItems
+    .filter((item) => !["completed", "checked_ok"].includes(item.status))
+    .sort((a, b) => dashboardStatusRank(a) - dashboardStatusRank(b) || Math.abs((a.currentKm || 0) - (a.dueKm || 0)) - Math.abs((b.currentKm || 0) - (b.dueKm || 0)))
+    .slice(0, 2);
+
+  const renderUpcomingMaintenance = () => `
+    <section class="dashboard-card">
+      <div class="dashboard-card-head">
+        <div><h3>次回整備</h3><p>急ぎすぎず、近いものから</p></div>
+        <i data-lucide="calendar-check"></i>
+      </div>
+      <div class="next-maintenance-list">
+        ${upcomingMaintenanceItems().map((item, index) => {
+          const bike = bikes[item.bikeId];
+          const tone = item.status === "needs_service" ? "そろそろ確認" : index === 0 ? "次回おすすめ" : "その次でOK";
+          const meta = MAINTENANCE_STATUS_META[item.status] || MAINTENANCE_STATUS_META.pending_check;
+          return `<article class="next-maintenance-row ${dashboardAccent(item)} nav-target" data-target="maintenance" role="button" tabindex="0"><i data-lucide="${meta.icon}"></i><div><h3>${tone}</h3><p>${item.title} / ${bike?.name || "BIKE"}</p></div><strong>${maintenanceDistanceText(item)}</strong><i class="row-chevron" data-lucide="chevron-right"></i></article>`;
+        }).join("") || `<p class="quiet-copy">近い予定はありません</p>`}
+      </div>
+    </section>
+  `;
+
+  const recentRecords = () => {
+    const latestRide = [...collectRideData()].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+    const latestMaintenance = [...maintenanceHistory].sort((a, b) => String(b.date || b.completedAt).localeCompare(String(a.date || a.completedAt)))[0];
+    const latestCost = [...collectCostData()].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+    return [
+      latestRide && { icon: "bike", label: "ライド", date: latestRide.date, title: latestRide.title, detail: `${formatDistance(latestRide.distanceKm, unitSettings, 1)} / ${bikes[latestRide.bikeId]?.name || "BIKE"}` },
+      latestMaintenance && { icon: "wrench", label: "整備", date: latestMaintenance.date || latestMaintenance.completedAt, title: latestMaintenance.title, detail: latestMaintenance.note || "整備記録" },
+      latestCost && { icon: "wallet", label: "費用", date: latestCost.date, title: latestCost.part || "整備費用", detail: formatCurrency(latestCost.baseAmountJPY, unitSettings) },
+    ].filter(Boolean);
+  };
+
+  const renderRecentRecords = () => `
+    <section class="dashboard-card recent-record-card">
+      <div class="dashboard-card-head">
+        <div><h3>最近の記録</h3><p>走行・整備・費用をまとめて確認</p></div>
+        <i data-lucide="history"></i>
+      </div>
+      <div class="mini-timeline">
+        ${recentRecords().map((item) => `<article class="timeline-row"><i data-lucide="${item.icon}"></i><div><span>${item.label} / ${formatDisplayDate(item.date, unitSettings.dateFormat)}</span><h3>${item.title}</h3><p>${item.detail}</p></div></article>`).join("")}
+      </div>
+    </section>
+  `;
+
+  const priorityAlertPartLabels = {
+    chain: "チェーン",
+    brake: "ブレーキ",
+    tire: "タイヤ",
+    cable: "ワイヤー",
+    sprocket: "スプロケット",
+    lube: "チェーン",
+  };
+
+  const priorityAlertItem = () => maintenanceItems
+    .filter((item) => bikes[item.bikeId] && ["needs_service", "pending_check"].includes(item.status))
+    .sort((a, b) => Number(b.bikeId === "climb-sl") - Number(a.bikeId === "climb-sl") || dashboardStatusRank(a) - dashboardStatusRank(b) || ((b.currentKm || 0) - (b.dueKm || 0)) - ((a.currentKm || 0) - (a.dueKm || 0)))[0];
+
+  const priorityAlertModel = () => {
+    const climbTestItem = maintenanceItems.find((entry) => entry.bikeId === "climb-sl");
+    const item = climbTestItem ? { ...climbTestItem, status: "pending_check", dueKm: Math.max(0, (climbTestItem.currentKm || 1128) - 246) } : priorityAlertItem() || {
+      bikeId: "climb-sl",
+      part: "tire",
+      status: "pending_check",
+      currentKm: 1128,
+      dueKm: 882,
+    };
+    const bike = bikes[item.bikeId];
+    const part = priorityAlertPartLabels[item.part] || maintenancePartLabel(item.part);
+    const isService = item.status === "needs_service";
+    const overKm = Math.max(0, Math.round((item.currentKm || 0) - (item.dueKm || 0)));
+    return {
+      bikeId: item.bikeId,
+      tone: isService ? "service" : "check",
+      label: isService ? "整備が必要" : "点検時期",
+      bikeName: displayBikeName(item.bikeId, bike.name),
+      detail: isService ? `${part}点検` : (overKm > 0 ? `${part} ${formatNumber(overKm, 0)}km超過` : `${part}点検`),
+    };
+  };
+
+  const renderPriorityAlertBar = () => {
+    const garage = phone.querySelector('[data-screen="garage"]');
+    const header = garage?.querySelector(".app-header");
+    if (!garage || !header) return;
+    garage.querySelectorAll(".priority-alert-bar").forEach((bar) => bar.remove());
+    const alert = priorityAlertModel();
+    if (!alert) return;
+    header.insertAdjacentHTML("afterend", `
+      <button class="priority-alert-bar is-${alert.tone}" type="button" data-bike="${escapeHtml(alert.bikeId)}" data-alert-tone="${escapeHtml(alert.tone)}" aria-label="${escapeHtml(`${alert.label} ${alert.bikeName} ${alert.detail}`)}">
+        <span class="priority-alert-copy">
+          <strong><span class="priority-alert-label">${escapeHtml(alert.label)}</span><span class="priority-alert-bike">${escapeHtml(alert.bikeName)}</span></strong>
+          <small>${escapeHtml(alert.detail)}</small>
+        </span>
+        <span class="priority-alert-chevron" aria-hidden="true">›</span>
+      </button>
+    `);
+  };
+
+  const scrollToPriorityAlertBike = (bar) => {
+    const bikeId = bar?.dataset.bike;
+    const escapedBikeId = window.CSS?.escape ? CSS.escape(bikeId) : String(bikeId || "").replaceAll('"', '\\"');
+    const garage = phone.querySelector('[data-screen="garage"]');
+    const card = bikeId ? garage?.querySelector(`.garage-section .bike-showcase[data-bike="${escapedBikeId}"]`) : null;
+    if (!garage || !card) return;
+    const tone = bar.dataset.alertTone === "service" ? "service" : "check";
+    const screenRect = garage.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const targetTop = garage.scrollTop + (cardRect.top - screenRect.top) - ((garage.clientHeight - cardRect.height) / 2);
+    const maxTop = Math.max(0, garage.scrollHeight - garage.clientHeight);
+    const scrollTop = targetTop > garage.scrollTop ? maxTop : Math.min(maxTop, Math.max(0, targetTop));
+    garage.scrollTo({ top: scrollTop, behavior: "smooth" });
+    card.classList.remove("bike-card-highlight", "is-check-highlight", "is-service-highlight");
+    void card.offsetWidth;
+    card.classList.add("bike-card-highlight", tone === "service" ? "is-service-highlight" : "is-check-highlight");
+    window.setTimeout(() => card.classList.remove("bike-card-highlight", "is-check-highlight", "is-service-highlight"), 2100);
+  };
+
+  const renderHomeDashboard = () => {
+    renderPriorityAlertBar();
+    phone.querySelectorAll('[data-screen="garage"] .summary-panel, [data-screen="garage"] .garage-alerts').forEach((section) => section.remove());
+    return;
+    const summary = phone.querySelector(".summary-panel");
+    const alerts = phone.querySelector(".garage-alerts");
+    const checkItems = dashboardCheckItems();
+    const state = buildTodayState(checkItems);
+    if (summary) {
+      summary.innerHTML = `
+        <article class="today-state-card ${state.accent} nav-target" data-target="maintenance">
+          <i data-lucide="${state.icon}"></i>
+          <div><span>今日の状態</span><strong>${state.text}</strong><p>${state.sub}</p></div>
+        </article>
+        <section class="dashboard-card check-list-card">
+          <div class="dashboard-card-head">
+            <div><h3>確認が必要な項目</h3><p>${checkItems.length ? "気になる順に最大3件" : "今日の追加確認はありません"}</p></div>
+            <strong>${checkItems.length}件</strong>
+          </div>
+          <div class="check-card-list">${checkItems.slice(0, 3).map(renderCheckCard).join("") || `<p class="quiet-copy">全バイクとも落ち着いた状態です。</p>`}</div>
+        </section>
+        ${renderMonthlyRideSummary()}
+      `;
+    }
+    if (alerts) alerts.innerHTML = `${renderUpcomingMaintenance()}${renderRecentRecords()}`;
+  };
+
+  const refreshBikeCards = () => {
+    const head = phone.querySelector(".garage-section .section-head");
+    if (!head) return;
+    phone.querySelectorAll(".garage-section .bike-showcase").forEach((card) => card.remove());
+    head.insertAdjacentHTML("afterend", orderedBikeEntries().map(([key, bike], index) => renderBikeCard(key, bike)).join(""));
+    renderHomeDashboard();
+    setDetailBike(currentBikeId in bikes ? currentBikeId : bikeOrder.find((key) => bikes[key]));
+    refreshBikeOptions();
+    window.lucide?.createIcons();
+  };
+
+  const refreshBikeOptions = () => {
+    phone.querySelectorAll(".js-bike-select").forEach((select) => {
+      const current = select.value;
+      select.innerHTML = orderedBikeEntries().map(([key, bike]) => `<option value="${key}">${displayBikeName(key, bike.name)}</option>`).join("");
+      if (current in bikes) select.value = current;
+    });
+  };
+
+  const bikeFormHtml = (mode, bikeId = "") => {
+    const bike = bikes[bikeId] || { name: "", type: "ロード", role: "サブバイク", distance: "", hours: "", image: "" };
+    return `
+      <div class="form-grid" data-bike-form="${mode}" data-bike-id="${bikeId}">
+        <label class="form-field"><span>バイク名</span><input name="name" value="${bike.name || ""}" placeholder="例：NEW ROAD PRO"></label>
+        ${mode === "add" ? `<label class="form-field"><span>種別</span><select name="type">${["ロード","グラベル","MTB","クロス","その他"].map((v) => `<option ${bike.type === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
+        <label class="form-field"><span>役割</span><select name="role"><option ${bike.role === "メインバイク" ? "selected" : ""}>メインバイク</option><option ${bike.role !== "メインバイク" ? "selected" : ""}>サブバイク</option></select></label>
+        <label class="form-field"><span>総走行距離</span><input name="distance" inputmode="decimal" value="${optionalNumberText(bike.distance)}" placeholder="未入力でも保存できます"></label>
+        <label class="form-field"><span>使用時間</span><input name="hours" inputmode="decimal" value="${optionalNumberText(bike.hours)}" placeholder="未入力でも保存できます"></label>
+        <label class="form-field full"><span>写真URL</span><input name="image" value="${bike.image || ""}" placeholder="未入力ならダミー画像を使用"></label>
+        <div class="sheet-actions full">
+          <button class="primary-action js-save-bike" type="button">${mode === "add" ? "追加する" : "保存する"}</button>
+          <button class="danger-action js-close-sheet" type="button">キャンセル</button>
+        </div>
+      </div>
+    `;
+  };
+
+  const openBikeForm = (mode, bikeId = currentBikeId) => {
+    openDynamicSheet("bike-form", mode === "add" ? "バイクを追加" : "バイク編集", bikeFormHtml(mode, bikeId), "bike-form-sheet");
+  };
+
+  const saveBike = () => {
+    const form = phone.querySelector("[data-bike-form]");
+    if (!form) return;
+    const data = Object.fromEntries([...form.querySelectorAll("input, select")].map((field) => [field.name, field.value.trim()]));
+    const mode = form.dataset.bikeForm;
+    const bikeId = mode === "add" ? `bike-${Date.now()}` : form.dataset.bikeId;
+    if (mode === "add") bikeOrder.push(bikeId);
+    if (data.role === "メインバイク") Object.values(bikes).forEach((bike) => { bike.role = "サブバイク"; bike.roleClass = "green"; });
+    bikes[bikeId] = {
+      ...(bikes[bikeId] || {}),
+      name: data.name,
+      type: data.type || bikes[bikeId]?.type || "ロード",
+      role: data.role,
+      roleClass: bikeRoleClass(data.role),
+      image: data.image || bikes[bikeId]?.image || EMPTY_BIKE_IMAGE,
+      distance: data.distance ? numberText(data.distance) : "",
+      hours: data.hours ? numberText(data.hours) : "",
+      status: bikes[bikeId]?.status || "",
+      statusClass: bikes[bikeId]?.statusClass || "muted",
+      monthlyDistance: bikes[bikeId]?.monthlyDistance || "",
+      next: bikes[bikeId]?.next || "",
+      nextSub: bikes[bikeId]?.nextSub || "",
+      yearlyCost: bikes[bikeId]?.yearlyCost || "¥0",
+      costPerKm: bikes[bikeId]?.costPerKm || "¥0.00",
+      recentCost: bikes[bikeId]?.recentCost || "¥0",
+      topParts: bikes[bikeId]?.topParts || [],
+    };
+    currentBikeId = bikeId;
+    refreshBikeCards();
+    setDetailBike(bikeId);
+    saveAppData();
+    if (!bikes[preferredBikeId]) {
+      preferredBikeId = "new-road";
+      localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId);
+      updateEntryBikeChoice();
+    }
+    closeAllSheets();
+    showToast(mode === "add" ? "バイクを追加しました" : "バイク情報を更新しました");
+  };
+
+  const setMainBike = (bikeId = currentBikeId, message = "メインバイクに設定しました") => {
+    Object.entries(bikes).forEach(([key, bike]) => {
+      bike.role = key === bikeId ? "メインバイク" : "サブバイク";
+      bike.roleClass = key === bikeId ? "blue" : "green";
+    });
+    currentBikeId = bikeId;
+    refreshBikeCards();
+    setDetailBike(bikeId);
+    closeAllSheets();
+    showToast(message);
+  };
+
+  const deleteBike = (bikeId = currentBikeId) => {
+    if (Object.keys(bikes).length <= 1) {
+      showToast("最後の1台は削除できません");
+      return;
+    }
+    delete bikes[bikeId];
+    bikeOrder = bikeOrder.filter((key) => key !== bikeId);
+    currentBikeId = bikeOrder.find((key) => bikes[key]);
+    if (preferredBikeId === bikeId) {
+      preferredBikeId = "new-road";
+      localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId);
+      updateEntryBikeChoice();
+    }
+    refreshBikeCards();
+    closeAllSheets();
+    setActiveScreen("garage");
+    showToast("バイクを削除しました");
+  };
+
+  const openBikeActionMenu = () => openActionMenu([
+    { label: "編集", description: "基本情報を編集します", icon: "pencil", onSelect: () => { closeSheet(); openBikeInfoEditSheet(currentBikeId); } },
+    { label: "メインバイクに設定", description: "ホームの優先バイクにします", icon: "badge-check", onSelect: () => setMainBike(currentBikeId) },
+    { label: "整備周期", description: "パーツごとの距離目安を編集", icon: "settings-2", onSelect: () => { closeSheet(); openMaintenanceCycleSheet(); } },
+    { label: "売却準備", description: "出品前の情報を整理します", icon: "clipboard-list", onSelect: () => { closeSheet(); openSaleSheet(currentBikeId); } },
+    { label: "表示順を変更", description: "ホームの並び順を変更します", icon: "arrow-up-down", onSelect: () => { closeSheet(); openReorderBikes(); } },
+    { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, onSelect: () => openDeleteConfirm() },
+  ], "バイク操作");
+
+  const openDeleteConfirm = () => confirmDangerAction(
+    "バイクを削除",
+    `${bikes[currentBikeId]?.name || "このバイク"} をホーム一覧から削除します。この操作は元に戻せません。`,
+    "削除する",
+    () => deleteBike(currentBikeId),
+  );
+
+  const openMaintenanceCycleSheet = () => openDynamicSheet("maintenance-cycles", "整備周期", `
+    <div class="form-grid maintenance-cycle-sheet">
+      ${[
+        ["lube", "チェーン注油"], ["chain", "チェーン交換"], ["brake", "ブレーキ点検"],
+        ["tire", "タイヤ交換"], ["cable", "ワイヤー交換"], ["sprocket", "スプロケット交換"],
+      ].map(([key, label]) => `<label class="form-field"><span>${label}</span><input name="${key}" inputmode="numeric" value="${maintenanceCycles[key]}"><small>kmごと</small></label>`).join("")}
+      <div class="sheet-actions full"><button class="primary-action js-save-cycles" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+    </div>
+  `, "maintenance-cycle-sheet");
+
+  const saveMaintenanceCycles = () => {
+    const fields = [...phone.querySelectorAll(".maintenance-cycle-sheet input")];
+    if (fields.some((field) => !field.value.trim())) {
+      showToast("必須項目を入力してください");
+      return;
+    }
+    fields.forEach((field) => { maintenanceCycles[field.name] = Number(field.value); });
+    closeAllSheets();
+    showToast("整備周期を更新しました");
+  };
+
+  const legacyMaintenanceRecordHtml = () => `
+    <div class="form-grid maintenance-form-sheet">
+      <label class="form-field"><span>対象バイク</span><select class="js-bike-select" name="bike">${orderedBikeEntries().map(([key, bike]) => `<option value="${key}">${bike.name}</option>`).join("")}</select></label>
+      <label class="form-field"><span>作業内容</span><select name="work">${["チェーン洗浄・注油","チェーン交換","ブレーキ調整","タイヤ交換","ワイヤー交換","その他"].map((v) => `<option>${v}</option>`).join("")}</select></label>
+      <label class="form-field"><span>実施日</span><input name="date" type="date" value="2024-05-20"></label>
+      <label class="form-field"><span>費用</span><input name="cost" inputmode="numeric" placeholder="3200"></label>
+      <label class="form-field"><span>状態</span><select name="status"><option>良好</option><option>注意</option><option>要確認</option></select></label>
+      <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="作業メモ"></textarea></label>
+      <div class="sheet-actions full"><button class="primary-action js-save-maintenance" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+    </div>
+  `;
+
+  const legacyAddMaintenanceRecord = () => {
+    const form = phone.querySelector(".maintenance-form-sheet");
+    if (!form) return;
+    const data = Object.fromEntries([...form.querySelectorAll("input, select, textarea")].map((field) => [field.name, field.value.trim()]));
+    if (!data.bike || !data.work || !data.date || !data.cost) {
+      showToast("必須項目を入力してください");
+      return;
+    }
+    const cost = costRecord(Number(data.cost), "JPY", data.date);
+    const done = phone.querySelector(".maintenance-block.done");
+    done.insertAdjacentHTML("beforeend", `
+      <article class="maintenance-item" data-cost-record='${JSON.stringify(cost)}'><i data-lucide="clipboard-check"></i><div><h3>${data.work}</h3><p>${bikes[data.bike].name} ・ ${formatDisplayDate(data.date, unitSettings.dateFormat)} ・ ${formatCurrency(cost.baseAmountJPY, unitSettings)}</p><small>状態：${data.status}${data.memo ? ` ・ ${data.memo}` : ""}</small></div><strong>完了</strong><i data-lucide="chevron-right"></i></article>
+    `);
+    const count = done.querySelectorAll(".maintenance-item").length;
+    done.querySelector("h2 span").textContent = count;
+    closeAllSheets();
+    window.lucide?.createIcons();
+    showToast("整備を記録しました");
+  };
+
+  const findMaintenanceItem = (itemId) => maintenanceItems.find((item) => item.id === itemId);
+
+  const openMaintenanceCheckSheet = (itemId) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    openDynamicSheet("maintenance-check", "確認結果", `
+      <div class="simple-copy">
+        <p>${item.title} の状態を確認した結果を選んでください。</p>
+      </div>
+      <div class="form-grid maintenance-result-sheet" data-item-id="${item.id}">
+        <label class="form-field full"><span>メモ</span><textarea name="note" placeholder="必要なら確認メモを残せます">${item.note || ""}</textarea></label>
+        <div class="sheet-actions full">
+          <button class="primary-action js-maintenance-ok" type="button">問題なし</button>
+          <button class="danger-action js-maintenance-needs-service" type="button">要整備</button>
+          <button class="primary-action js-maintenance-note" type="button">メモを残す</button>
+        </div>
+      </div>
+    `, "simple-info-sheet");
+  };
+
+  const legacyUpdateMaintenanceItemStatus = (itemId, status, updates = {}) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    Object.assign(item, updates, { status });
+    renderMaintenance();
+    renderNotifications();
+  };
+
+  const legacyMarkMaintenanceCheckedOk = (itemId, note = "") => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    updateMaintenanceItemStatus(itemId, "checked_ok", {
+      checkedAt: todayISO(),
+      nextCheckKm: item.currentKm + (item.intervalKm || maintenanceCycles[item.part] || 500),
+      nextCheckDate: null,
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      note: note || "問題なし",
+      lastNotifiedAt: null,
+    });
+    closeAllSheets();
+    showToast("確認済みにしました");
+  };
+
+  const legacyMarkMaintenanceNeedsService = (itemId, note = "") => {
+    updateMaintenanceItemStatus(itemId, "needs_service", { note, snoozedUntil: null, snoozedUntilKm: null, lastNotifiedAt: null });
+    closeAllSheets();
+    showToast("要整備に移動しました");
+  };
+
+  const legacyOpenSnoozeSheet = (itemId) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    openDynamicSheet("maintenance-snooze", "あとで通知", `
+      <div class="simple-copy"><p>${item.title} の通知を一時停止します。</p></div>
+      <div class="sheet-actions action-stack" data-item-id="${item.id}">
+        <button class="settings-row js-maintenance-snooze-option" data-days="1" type="button"><i data-lucide="calendar"></i><div><h3>明日</h3><p>明日まで通知しません</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-days="3" type="button"><i data-lucide="calendar-days"></i><div><h3>3日後</h3><p>3日後まで通知しません</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-days="7" type="button"><i data-lucide="calendar-range"></i><div><h3>1週間後</h3><p>1週間後まで通知しません</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-km="100" type="button"><i data-lucide="route"></i><div><h3>100km後</h3><p>${formatDistance(100, unitSettings, 0)} 走るまで通知しません</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-km="300" type="button"><i data-lucide="route"></i><div><h3>300km後</h3><p>${formatDistance(300, unitSettings, 0)} 走るまで通知しません</p></div></button>
+      </div>
+    `, "action-menu-sheet");
+  };
+
+  const legacySnoozeMaintenanceItem = (button) => {
+    const sheet = button.closest("[data-item-id]");
+    const item = findMaintenanceItem(sheet?.dataset.itemId);
+    if (!item) return;
+    const km = Number(button.dataset.km || 0);
+    updateMaintenanceItemStatus(item.id, "snoozed", {
+      snoozedUntil: button.dataset.days ? todayISO(Number(button.dataset.days)) : null,
+      snoozedUntilKm: km ? item.currentKm + km : null,
+      note: button.querySelector("h3")?.textContent || "延期中",
+    });
+    closeAllSheets();
+    showToast("通知を延期しました");
+  };
+
+  const legacyCompleteMaintenanceItem = (itemId) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    const completedAt = todayISO();
+    const bike = bikes[item.bikeId];
+    const history = {
+      id: `hist-${item.id}-${Date.now()}`,
+      bikeId: item.bikeId,
+      bikeName: bike?.name || "BIKE",
+      part: item.part,
+      title: item.title,
+      date: completedAt,
+      note: item.note || "",
+      cost: costRecord(0, "JPY", completedAt),
+    };
+    maintenanceHistory.unshift(history);
+    updateMaintenanceItemStatus(itemId, "completed", {
+      completedAt,
+      dueKm: item.currentKm + (item.intervalKm || maintenanceCycles[item.part] || 500),
+      nextCheckKm: item.currentKm + (item.intervalKm || maintenanceCycles[item.part] || 500),
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      lastNotifiedAt: null,
+    });
+    showToast("整備済みとして記録しました");
+  };
+
+  const findComponent = (componentId) => bikeComponents.find((component) => component.id === componentId);
+
+  const openComponentSheet = (componentId) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    const dueKm = component.installedDistanceKm + component.recommendedKm;
+    const next = component.nextCheckKm || dueKm;
+    const detailRows = [
+      optionalInfoRow("メーカー", component.brand),
+      optionalInfoRow("モデル", component.model),
+      optionalInfoRow("使用開始日", component.installedAt, formatDisplayDate(component.installedAt, unitSettings.dateFormat)),
+      optionalInfoRow("使用開始距離", component.installedDistanceKm, formatDistance(component.installedDistanceKm, unitSettings, 0)),
+      optionalInfoRow("目安距離", component.recommendedKm, formatDistance(component.recommendedKm, unitSettings, 0)),
+      optionalInfoRow("メモ", component.memo),
+    ].filter(Boolean);
+    const addInfoButton = detailRows.length <= 2 ? `<button class="primary-action js-component-edit" data-component-id="${component.id}" type="button">パーツ情報を追加</button>` : "";
+    openDynamicSheet("component-detail", component.name, `
+      <div class="simple-copy component-detail-sheet" data-component-id="${component.id}">
+        <h3>${component.name}</h3>
+        <p>状態：${statusLabel(component.status)}</p>
+        <p>使用距離：${formatDistance(component.usageKm, unitSettings, 0)}</p>
+        ${detailRows.join("")}
+        ${component.checkedAt ? `<p>最終確認：${formatDisplayDate(component.checkedAt, unitSettings.dateFormat)}</p>` : ""}
+        ${next ? `<p>次回確認目安：${formatDistance(Math.max(0, next - component.currentKm), unitSettings, 0)}</p>` : ""}
+        ${addInfoButton}
+      </div>
+      <div class="sheet-actions action-stack">
+        <button class="settings-row js-component-check" data-component-id="${component.id}" type="button"><i data-lucide="search-check"></i><div><h3>確認した</h3><p>状態を見て判断します</p></div></button>
+        <button class="settings-row js-component-service" data-component-id="${component.id}" type="button"><i data-lucide="wrench"></i><div><h3>整備する</h3><p>要整備として保存します</p></div></button>
+        <button class="settings-row js-component-replace" data-component-id="${component.id}" type="button"><i data-lucide="circle-check"></i><div><h3>交換した</h3><p>使用距離をリセットして履歴に追加</p></div></button>
+        <button class="settings-row js-component-snooze" data-component-id="${component.id}" type="button"><i data-lucide="clock-3"></i><div><h3>あとで通知</h3><p>再通知タイミングを選びます</p></div></button>
+        <button class="settings-row js-component-edit" data-component-id="${component.id}" type="button"><i data-lucide="pencil"></i><div><h3>編集</h3><p>距離・目安・メモを編集</p></div></button>
+      </div>
+    `, "action-menu-sheet");
+  };
+
+  const openComponentCheckSheet = (componentId) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    openDynamicSheet("component-check", "確認結果", `
+      <div class="form-grid component-result-sheet" data-component-id="${component.id}">
+        <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="確認メモ">${component.memo || ""}</textarea></label>
+        <div class="sheet-actions full">
+          <button class="primary-action js-component-ok" type="button">問題なし</button>
+          <button class="danger-action js-component-needs-service" type="button">要整備</button>
+          <button class="primary-action js-component-note" type="button">メモを残す</button>
+        </div>
+      </div>
+    `, "simple-info-sheet");
+  };
+
+  const updateComponent = (componentId, updates) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    Object.assign(component, updates);
+    syncComponentToMaintenance(component);
+    saveComponents();
+    renderComponents(component.bikeId);
+    renderMaintenance();
+    renderNotifications();
+  };
+
+  const markComponentOk = (componentId, memo = "") => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    updateComponent(componentId, {
+      status: "checked_ok",
+      checkedAt: todayISO(),
+      nextCheckKm: component.currentKm + 300,
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      memo: memo || "問題なし",
+    });
+    closeAllSheets();
+    showToast("確認済みにしました");
+  };
+
+  const markComponentNeedsService = (componentId, memo = "") => {
+    updateComponent(componentId, { status: "needs_service", memo: memo || "整備が必要" });
+    closeAllSheets();
+    showToast("要整備に移動しました");
+  };
+
+  const replaceComponent = (componentId) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    const bike = bikes[component.bikeId];
+    const completedAt = todayISO();
+    maintenanceHistory.unshift({
+      id: `hist-${component.id}-${Date.now()}`,
+      bikeId: component.bikeId,
+      bikeName: bike?.name || "BIKE",
+      part: component.type,
+      title: `${component.name}交換`,
+      date: completedAt,
+      note: component.memo || "",
+      cost: costRecord(0, "JPY", completedAt),
+    });
+    updateComponent(componentId, {
+      status: "completed",
+      completedAt,
+      checkedAt: completedAt,
+      installedDistanceKm: component.currentKm,
+      usageKm: 0,
+      nextCheckKm: component.currentKm + component.recommendedKm,
+      memo: "交換済み",
+    });
+    saveMaintenanceState();
+    closeAllSheets();
+    showToast("交換を記録しました");
+  };
+
+  const openComponentSnoozeSheet = (componentId) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    openDynamicSheet("component-snooze", "あとで通知", `
+      <div class="sheet-actions action-stack" data-component-id="${component.id}">
+        <button class="settings-row js-component-snooze-option" data-days="1" type="button"><i data-lucide="calendar"></i><div><h3>明日</h3><p>明日まで通知しません</p></div></button>
+        <button class="settings-row js-component-snooze-option" data-days="3" type="button"><i data-lucide="calendar-days"></i><div><h3>3日後</h3><p>3日後まで通知しません</p></div></button>
+        <button class="settings-row js-component-snooze-option" data-days="7" type="button"><i data-lucide="calendar-range"></i><div><h3>1週間後</h3><p>1週間後まで通知しません</p></div></button>
+        <button class="settings-row js-component-snooze-option" data-km="100" type="button"><i data-lucide="route"></i><div><h3>100km後</h3><p>${formatDistance(100, unitSettings, 0)} 後に再通知</p></div></button>
+        <button class="settings-row js-component-snooze-option" data-km="300" type="button"><i data-lucide="route"></i><div><h3>300km後</h3><p>${formatDistance(300, unitSettings, 0)} 後に再通知</p></div></button>
+      </div>
+    `, "action-menu-sheet");
+  };
+
+  const snoozeComponent = (button) => {
+    const component = findComponent(button.closest("[data-component-id]")?.dataset.componentId);
+    if (!component) return;
+    const km = Number(button.dataset.km || 0);
+    updateComponent(component.id, {
+      status: "snoozed",
+      snoozedUntil: button.dataset.days ? todayISO(Number(button.dataset.days)) : null,
+      snoozedUntilKm: km ? component.currentKm + km : null,
+      memo: button.querySelector("h3")?.textContent || "延期中",
+    });
+    closeAllSheets();
+    showToast("通知を延期しました");
+  };
+
+  const openComponentEditSheet = (componentId) => {
+    const component = findComponent(componentId);
+    if (!component) return;
+    openDynamicSheet("component-edit", "コンポーネント編集", `
+      <div class="form-grid component-edit-sheet" data-component-id="${component.id}">
+        <p class="form-field full optional-input-note">入力はすべて任意です。必要な項目だけ入力できます。</p>
+        <label class="form-field"><span>メーカー</span><input name="brand" value="${component.brand || ""}"></label>
+        <label class="form-field"><span>モデル</span><input name="model" value="${component.model || ""}"></label>
+        <label class="form-field"><span>使用開始日</span><input name="installedAt" type="date" value="${component.installedAt || ""}"></label>
+        <label class="form-field"><span>使用開始距離 km</span><input name="installedDistanceKm" inputmode="numeric" value="${component.installedDistanceKm ?? ""}"></label>
+        <label class="form-field"><span>使用距離 km</span><input name="usageKm" inputmode="numeric" value="${component.usageKm}"></label>
+        <label class="form-field"><span>目安距離 km</span><input name="recommendedKm" inputmode="numeric" value="${component.recommendedKm ?? ""}"></label>
+        <label class="form-field full"><span>メモ</span><textarea name="memo">${component.memo || ""}</textarea></label>
+        <div class="sheet-actions full"><button class="primary-action js-component-save-edit" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "simple-info-sheet");
+  };
+
+  const saveComponentEdit = () => {
+    const sheet = phone.querySelector(".component-edit-sheet");
+    const component = findComponent(sheet?.dataset.componentId);
+    if (!sheet || !component) return;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input, textarea")].map((field) => [field.name, field.value.trim()]));
+    updateComponent(component.id, {
+      brand: data.brand,
+      model: data.model,
+      installedAt: data.installedAt,
+      installedDistanceKm: data.installedDistanceKm === "" ? "" : Number(data.installedDistanceKm),
+      usageKm: data.usageKm === "" ? component.usageKm : Number(data.usageKm),
+      recommendedKm: data.recommendedKm === "" ? "" : Number(data.recommendedKm),
+      memo: data.memo,
+    });
+    closeAllSheets();
+    showToast("コンポーネントを保存しました");
+  };
+
+  const openBikeInfoEditSheet = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    const storedInfo = bikeInfoStore[bikeId] || {};
+    const info = { ...DEFAULT_BIKE_INFO[bikeId], ...storedInfo, name: storedInfo.name !== undefined ? storedInfo.name : bike.name };
+    openDynamicSheet("bike-info-edit", "\u57fa\u672c\u60c5\u5831\u7de8\u96c6", `
+      <div class="form-grid bike-info-edit-sheet overview-edit-sheet" data-bike-id="${bikeId}">
+        <button class="overview-photo-button" type="button"><i data-lucide="image-plus"></i><span>\u5199\u771f\u3092\u5909\u66f4</span></button>
+        <label class="form-field full"><span>\u30d0\u30a4\u30af\u540d</span><input name="name" value="${escapeHtml(info.name || "")}"></label>
+        <label class="form-field"><span>\u7528\u9014</span><select name="mainUse">${blankOption()}${["long_ride","race","hill_climb","commute","training"].map((value) => `<option value="${value}" ${info.mainUse === value ? "selected" : ""}>${formatBikeInfoValue("mainUse", value)}</option>`).join("")}</select></label>
+        <label class="form-field"><span>\u5e74\u5f0f</span><input name="year" inputmode="numeric" value="${info.year || ""}"></label>
+        <label class="form-field"><span>\u30d5\u30ec\u30fc\u30e0</span><select name="frameMaterial">${blankOption()}${["carbon","aluminum","steel","titanium"].map((value) => `<option value="${value}" ${info.frameMaterial === value ? "selected" : ""}>${formatBikeInfoValue("frameMaterial", value)}</option>`).join("")}</select></label>
+        <label class="form-field"><span>\u8cfc\u5165\u65e5</span><input name="purchaseDate" type="date" value="${info.purchaseDate || ""}"></label>
+        <label class="form-field"><span>\u8cfc\u5165\u4fa1\u683c</span><input name="purchasePriceJPY" inputmode="numeric" value="${info.purchasePriceJPY || ""}"></label>
+        <label class="form-field full"><span>\u30e1\u30e2</span><textarea name="memo" rows="3">${escapeHtml(info.memo || "")}</textarea></label>
+        <input name="brand" type="hidden" value="${escapeHtml(info.brand || "")}">
+        <input name="model" type="hidden" value="${escapeHtml(info.model || "")}">
+        <input name="category" type="hidden" value="${escapeHtml(info.category || "")}">
+        <input name="color" type="hidden" value="${escapeHtml(info.color || "")}">
+        <div class="sheet-actions full"><button class="primary-action js-save-bike-info" type="button">\u4fdd\u5b58\u3059\u308b</button><button class="danger-action js-close-sheet" type="button">\u30ad\u30e3\u30f3\u30bb\u30eb</button></div>
+      </div>
+    `, "bike-form-sheet");
+    window.lucide?.createIcons();
+  };
+
+  const saveBikeInfo = () => {
+    const sheet = phone.querySelector(".bike-info-edit-sheet");
+    if (!sheet) return;
+    const bikeId = sheet.dataset.bikeId;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input, select, textarea")].map((field) => [field.name, field.value.trim()]));
+    bikeInfoStore[bikeId] = {
+      ...(bikeInfoStore[bikeId] || {}),
+      id: bikeId,
+      name: data.name,
+      brand: data.brand,
+      model: data.model,
+      year: Number(data.year) || "",
+      category: data.category,
+      color: data.color,
+      purchaseDate: data.purchaseDate,
+      purchasePriceJPY: data.purchasePriceJPY === "" ? "" : Number(data.purchasePriceJPY),
+      frameMaterial: data.frameMaterial,
+      mainUse: data.mainUse,
+      memo: data.memo,
+    };
+    if (bikes[bikeId] && data.name) bikes[bikeId].name = data.name;
+    saveBikeInfoStore();
+    refreshBikeCards();
+    setDetailBike(bikeId);
+    closeAllSheets();
+    showToast("バイク情報を保存しました");
+  };
+
+  const createRideCheckNotification = () => {
+    const selectedTags = [...phone.querySelectorAll('[data-screen="entry"] .condition.active')].map((button) => button.textContent.trim());
+    const recommendations = [...new Set(selectedTags.flatMap((tag) => RIDE_CHECK_RECOMMENDATIONS[tag] || []))];
+    if (!recommendations.length) {
+      showToast("ライドを保存しました");
+      return;
+    }
+    notificationQueue.push({
+      id: `ride-check-${Date.now()}`,
+      type: "post_ride_check",
+      target: "maintenance",
+      title: `${selectedTags[0]}走行後のチェック`,
+      body: `${recommendations.slice(0, 3).join("、")}をおすすめします。`,
+      time: "今",
+      color: "blue",
+      icon: "clipboard-check",
+      unread: true,
+    });
+    saveMaintenanceState();
+    renderNotifications();
+    showToast("ライド後チェック通知を作成しました");
+  };
+
+  const buildRideMaintenanceImpact = (ride) => {
+    const tags = new Set(ride.tags || []);
+    const reasons = [];
+    if (ride.weather === "rain" || tags.has("雨")) reasons.push("雨天走行");
+    if (ride.road === "mud" || tags.has("泥")) reasons.push("泥汚れ");
+    if (ride.road === "gravel" || tags.has("砂利")) reasons.push("砂利走行");
+    if (ride.intensity === "hard" || tags.has("高強度")) reasons.push("高強度");
+    if (!reasons.length) return { text: "", score: 0 };
+    const checks = [];
+    if (reasons.some((reason) => ["雨天走行", "泥汚れ"].includes(reason))) checks.push("洗車", "チェーン洗浄・注油");
+    if (reasons.includes("砂利走行")) checks.push("タイヤ傷", "ブレーキ");
+    if (reasons.includes("高強度")) checks.push("ボルト緩み", "変速");
+    return {
+      text: `${reasons.join(" / ")}。${[...new Set(checks)].join("、")}を確認。`,
+      score: Math.min(5, reasons.length + checks.length),
+    };
+  };
+
+  const addRideDeltaToBike = (bikeId, distanceDelta, hoursDelta) => {
+    const bike = bikes[bikeId];
+    if (!bike) return;
+    const nextDistance = Math.max(0, parseNumber(bike.distance) + distanceDelta);
+    const nextHours = Math.max(0, parseNumber(bike.hours) + hoursDelta);
+    bike.distance = numberText(nextDistance.toFixed(1));
+    bike.hours = numberText(nextHours.toFixed(1));
+    bikeInfoStore[bikeId] = {
+      ...(bikeInfoStore[bikeId] || {}),
+      id: bikeId,
+      name: bikeInfoStore[bikeId]?.name ?? bike.name,
+      totalDistanceKm: nextDistance,
+      totalHours: nextHours,
+    };
+    bikeComponents.filter((component) => component.bikeId === bikeId).forEach((component) => {
+      component.currentKm = Math.max(0, Number(component.currentKm || 0) + distanceDelta);
+      component.usageKm = Math.max(0, Number(component.usageKm || 0) + distanceDelta);
+      syncComponentToMaintenance(component);
+    });
+    maintenanceItems.filter((item) => item.bikeId === bikeId).forEach((item) => {
+      item.currentKm = Math.max(0, Number(item.currentKm || 0) + distanceDelta);
+    });
+  };
+
+  const saveRideEntry = () => {
+    const values = entryRideValues();
+    if (!values.distanceKm && !values.duration && !values.title.trim()) {
+      showToast("距離か時間だけでも入力してください");
+      return;
+    }
+    const impact = buildRideMaintenanceImpact(values);
+    const previousRide = entryState.rideId ? collectRideData().map(normalizeRide).find((ride) => ride.id === entryState.rideId) : null;
+    const ride = normalizeRide({
+      ...previousRide,
+      ...values,
+      id: previousRide?.id || `ride-${Date.now()}`,
+      maintenanceImpact: impact.text,
+      maintenanceImpactScore: impact.score,
+    });
+    const oldHours = previousRide ? durationToSeconds(previousRide.duration) / 3600 : 0;
+    const newHours = durationToSeconds(ride.duration) / 3600;
+    if (previousRide) {
+      addRideDeltaToBike(previousRide.bikeId, -Number(previousRide.distanceKm || 0), -oldHours);
+      addRideDeltaToBike(ride.bikeId, Number(ride.distanceKm || 0), newHours);
+      ridesData = collectRideData().map(normalizeRide).map((item) => item.id === ride.id ? ride : item);
+    } else {
+      addRideDeltaToBike(ride.bikeId, Number(ride.distanceKm || 0), newHours);
+      ridesData = [ride, ...collectRideData().map(normalizeRide)];
+    }
+    saveStoredList(RIDES_STORAGE_KEY, ridesData);
+    saveBikeInfoStore();
+    saveMaintenanceState();
+    saveComponents();
+    renderRideList();
+    refreshBikeCards();
+    setDetailBike(currentBikeId in bikes ? currentBikeId : ride.bikeId);
+    renderMaintenance();
+    renderNotifications();
+    entryState.initialSignature = "";
+    setActiveScreen("rides", { skipEntryConfirm: true });
+    showToast(previousRide ? "ライドを更新しました" : "ライドを保存しました");
+  };
+
+  const injectRideBikePills = () => {
+    phone.querySelectorAll(".history-card").forEach((card) => {
+      if (card.querySelector(".bike-pill")) return;
+      const bike = bikes[card.dataset.bike];
+      card.querySelector("h3")?.insertAdjacentHTML("afterend", `<span class="mini-pill bike-pill">${bike?.name || "BIKE"}</span>`);
+      const tags = card.querySelector(".ride-tags");
+      const addTag = (klass, text) => {
+        if (!tags || [...tags.children].some((tag) => tag.textContent === text)) return;
+        tags.insertAdjacentHTML("beforeend", `<span class="${klass}">${text}</span>`);
+      };
+      if (card.dataset.intensity === "long") addTag("hard", "ロングライド");
+      if (card.dataset.weather === "wind") addTag("gravel", "強風");
+      if (card.dataset.road === "gravel") addTag("gravel", "砂利");
+      if (card.dataset.road === "mud") addTag("mud", "泥");
+    });
+  };
+
+  const updateRideFooter = () => {
+    const visibleCards = [...phone.querySelectorAll(".history-card")].filter((card) => !card.classList.contains("is-hidden"));
+    const totalKm = visibleCards.reduce((sum, card) => {
+      const distance = card.querySelector("p strong");
+      return sum + parseNumber(distance?.dataset.baseKm || distance?.textContent || 0);
+    }, 0);
+    const footer = phone.querySelector(".ride-total");
+    if (footer) footer.innerHTML = `<i data-lucide="bar-chart-3"></i>総ライド数: ${visibleCards.length}回　|　総距離: ${formatDistance(totalKm, unitSettings, 1)}`;
+    window.lucide?.createIcons();
+  };
+
+  const selectedFilter = (name) => phone.querySelector(`[data-filter-group="${name}"] .filter-chip.active`)?.dataset.value || "all";
+  const periodMatches = (date, period) => period === "all" || (period === "this-month" && date.startsWith("2025-05")) || (period === "last-month" && date.startsWith("2025-04")) || (period === "last-30" && date >= "2025-04-19");
+
+  const applyRideFilters = (feedback = true) => {
+    const filters = { bike: selectedFilter("bike"), weather: selectedFilter("weather"), road: selectedFilter("road"), intensity: selectedFilter("intensity"), period: selectedFilter("period") };
+    let visibleCount = 0;
+    phone.querySelectorAll(".history-card").forEach((card) => {
+      const visible = (filters.bike === "all" || card.dataset.bike === filters.bike) &&
+        (filters.weather === "all" || card.dataset.weather === filters.weather) &&
+        (filters.road === "all" || card.dataset.road === filters.road) &&
+        (filters.intensity === "all" || card.dataset.intensity === filters.intensity) &&
+        periodMatches(card.dataset.date || "", filters.period);
+      card.classList.toggle("is-hidden", !visible);
+      if (visible) visibleCount += 1;
+    });
+    phone.querySelectorAll(".ride-timeline h2").forEach((heading) => {
+      let node = heading.nextElementSibling;
+      let hasVisible = false;
+      while (node && !node.matches("h2")) {
+        if (node.matches(".history-card") && !node.classList.contains("is-hidden")) hasVisible = true;
+        node = node.nextElementSibling;
+      }
+      heading.classList.toggle("is-hidden", !hasVisible);
+    });
+    phone.querySelector(".filter-count").textContent = `表示件数：${visibleCount}件`;
+    updateRideFooter();
+    if (feedback) showToast("フィルターを適用しました");
+  };
+
+  const resetRideFilters = () => {
+    phone.querySelectorAll(".filter-chip-group").forEach((group) => {
+      group.querySelectorAll(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip.dataset.value === "all"));
+    });
+    applyRideFilters(false);
+  };
+
+  const RIDE_LABELS = {
+    weather: { all: "すべて", sun: "晴れ", rain: "雨", wind: "強風" },
+    road: { all: "すべて", dry: "ドライ", gravel: "砂利", mud: "泥" },
+    intensity: { all: "すべて", easy: "平地", hard: "高強度", long: "ロングライド" },
+    period: { all: "すべて", "this-month": "今月", "last-month": "先月", "last-30": "直近30日" },
+    sort: { newest: "新しい順", oldest: "古い順", distance: "距離が長い順", elevation: "獲得標高が多い順", maintenance: "メンテ影響が大きい順" },
+  };
+  const ENTRY_CHOICE_META = {
+    weather: {
+      title: "天候",
+      options: [
+        ["sun", "晴れ", "いつものドライコンディション"],
+        ["rain", "雨", "洗車や注油の目安に反映"],
+        ["wind", "強風", "風の強い日の記録"],
+      ],
+    },
+    road: {
+      title: "路面",
+      options: [
+        ["dry", "ドライ", "整備影響は小さめ"],
+        ["gravel", "砂利", "タイヤとブレーキ確認の目安"],
+        ["mud", "泥", "洗車と駆動系確認の目安"],
+      ],
+    },
+    intensity: {
+      title: "強度",
+      options: [
+        ["easy", "イージー", "軽めのライド"],
+        ["long", "ロングライド", "距離負荷を残す"],
+        ["hard", "高強度", "負荷の高い練習"],
+      ],
+    },
+  };
+
+  const rideLabel = (group, value) => group === "bike"
+    ? (value === "all" ? "すべて" : bikes[value]?.name || value)
+    : RIDE_LABELS[group]?.[value] || value || "";
+
+  const durationToSeconds = (duration) => {
+    const parts = String(duration || "").split(":").map(Number);
+    if (parts.some((part) => Number.isNaN(part))) return 0;
+    return parts.reduce((sum, part) => sum * 60 + part, 0);
+  };
+
+  const secondsToDuration = (seconds) => {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = seconds % 60;
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const rideImpactScore = (ride) => {
+    if (Number.isFinite(Number(ride.maintenanceImpactScore))) return Number(ride.maintenanceImpactScore);
+    return (ride.weather === "rain" ? 2 : 0) + (ride.road === "mud" ? 3 : 0) + (ride.road === "gravel" ? 2 : 0) + (ride.intensity === "hard" ? 2 : 0) + (ride.intensity === "long" || Number(ride.distanceKm) >= 80 ? 1 : 0);
+  };
+
+  const rideImpactText = (ride) => {
+    if (ride.maintenanceImpact) return ride.maintenanceImpact;
+    const items = [];
+    if (ride.weather === "rain") items.push("雨天走行");
+    if (ride.road === "mud") items.push("泥汚れ");
+    if (ride.road === "gravel") items.push("砂利走行");
+    if (ride.intensity === "hard") items.push("高強度");
+    if (ride.intensity === "long") items.push("長距離");
+    return items.length ? `${items.join(" / ")}。走行後チェック推奨。` : "";
+  };
+
+  const normalizeRide = (ride, index = 0) => ({
+    id: ride.id || `ride-${index + 1}`,
+    bikeId: ride.bikeId || "new-road",
+    date: ride.date || todayISO(),
+    title: ride.title || "ライド",
+    distanceKm: Number(ride.distanceKm) || 0,
+    duration: ride.duration || "",
+    averageSpeedKmh: Number(ride.averageSpeedKmh) || 0,
+    elevationM: Number(ride.elevationM) || 0,
+    weather: ride.weather || "sun",
+    road: ride.road || "dry",
+    intensity: ride.intensity || "easy",
+    location: ride.location || "",
+    tags: Array.isArray(ride.tags) ? ride.tags : [],
+    memo: ride.memo || "",
+    maintenanceImpact: ride.maintenanceImpact || "",
+    maintenanceImpactScore: Number.isFinite(Number(ride.maintenanceImpactScore)) ? Number(ride.maintenanceImpactScore) : undefined,
+  });
+
+  const selectedRideFilter = (name) => phone.querySelector(`[data-filter-group="${name}"] .filter-chip.active`)?.dataset.value || (name === "sort" ? "newest" : "all");
+
+  const currentRideFilters = () => ({
+    bike: selectedRideFilter("bike"),
+    weather: selectedRideFilter("weather"),
+    road: selectedRideFilter("road"),
+    intensity: selectedRideFilter("intensity"),
+    period: selectedRideFilter("period"),
+    sort: selectedRideFilter("sort"),
+    query: phone.querySelector(".js-ride-search")?.value.trim().toLowerCase() || "",
+  });
+
+  const periodRange = () => {
+    const latest = collectRideData().map(normalizeRide).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.date || todayISO();
+    const latestDate = new Date(`${latest}T00:00:00`);
+    const lastMonthDate = new Date(latestDate);
+    lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
+    const last30Date = new Date(latestDate);
+    last30Date.setDate(last30Date.getDate() - 30);
+    return { thisMonth: latest.slice(0, 7), lastMonth: lastMonthDate.toISOString().slice(0, 7), last30: last30Date.toISOString().slice(0, 10) };
+  };
+
+  const ridePeriodMatches = (date, period) => {
+    const range = periodRange();
+    if (period === "this-month") return String(date).startsWith(range.thisMonth);
+    if (period === "last-month") return String(date).startsWith(range.lastMonth);
+    if (period === "last-30") return String(date) >= range.last30;
+    return true;
+  };
+
+  const visibleRideData = () => {
+    ridesData = collectRideData().map(normalizeRide);
+    const filters = currentRideFilters();
+    const matched = ridesData.filter((ride) => {
+      const haystack = [ride.title, ride.memo, ride.location, bikes[ride.bikeId]?.name, ...(ride.tags || [])].join(" ").toLowerCase();
+      return (filters.bike === "all" || ride.bikeId === filters.bike) &&
+        (filters.weather === "all" || ride.weather === filters.weather) &&
+        (filters.road === "all" || ride.road === filters.road) &&
+        (filters.intensity === "all" || ride.intensity === filters.intensity) &&
+        ridePeriodMatches(ride.date, filters.period) &&
+        (!filters.query || haystack.includes(filters.query));
+    });
+    const sorted = matched.slice().sort((a, b) => {
+      if (filters.sort === "oldest") return String(a.date).localeCompare(String(b.date));
+      if (filters.sort === "distance") return b.distanceKm - a.distanceKm;
+      if (filters.sort === "elevation") return b.elevationM - a.elevationM;
+      if (filters.sort === "maintenance") return rideImpactScore(b) - rideImpactScore(a) || String(b.date).localeCompare(String(a.date));
+      return String(b.date).localeCompare(String(a.date));
+    });
+    return { rides: sorted, filters };
+  };
+
+  const rideMonthLabel = (date) => {
+    const [year, month] = String(date || "").split("-");
+    return year && month ? `${year}年${Number(month)}月` : "日付未設定";
+  };
+
+  const rideDayLabel = (date) => {
+    const [, month, day] = String(date || "").split("-");
+    if (!month || !day) return "--";
+    return unitSettings.dateFormat === "DD/MM/YYYY" ? `${Number(day)}/${Number(month)}` : `${Number(month)}/${Number(day)}`;
+  };
+
+  const rideTagClass = (ride, label) => {
+    if (label === "雨" || ride.weather === "rain") return "rain";
+    if (label === "砂利" || ride.road === "gravel") return "gravel";
+    if (label === "泥" || ride.road === "mud") return "mud";
+    if (label === "高強度" || ride.intensity === "hard") return "hard";
+    if (label === "平地" || ride.intensity === "easy") return "easy";
+    return ride.weather === "sun" ? "sun" : "";
+  };
+
+  const rideCardHtml = (ride) => {
+    const tags = [...new Set([rideLabel("weather", ride.weather), rideLabel("road", ride.road), rideLabel("intensity", ride.intensity), ...(ride.tags || [])].filter((tag) => tag && !["ドライ", "すべて"].includes(tag)))].slice(0, 4);
+    const impact = rideImpactText(ride);
+    return `
+      <article class="history-card ride-card" data-ride-id="${escapeHtml(ride.id)}" data-bike="${escapeHtml(ride.bikeId)}" data-weather="${escapeHtml(ride.weather)}" data-road="${escapeHtml(ride.road)}" data-intensity="${escapeHtml(ride.intensity)}" data-date="${escapeHtml(ride.date)}" role="button" tabindex="0">
+        <time datetime="${escapeHtml(ride.date)}"><b>${rideDayLabel(ride.date)}</b><span>${formatDisplayDate(ride.date, unitSettings.dateFormat)}</span></time>
+        <div class="ride-card-body">
+          <div class="ride-title-row"><h3>${escapeHtml(ride.title)}</h3><span class="mini-pill bike-pill">${escapeHtml(bikes[ride.bikeId]?.name || "BIKE")}</span></div>
+          <p><strong>${formatDistance(ride.distanceKm, unitSettings, 1)}</strong><strong>${escapeHtml(ride.duration)}</strong><strong>${formatSpeed(ride.averageSpeedKmh, unitSettings, 1)}</strong><strong>${formatNumber(ride.elevationM, 0)} m</strong></p>
+          <small>距離　　時間　　平均速度　　獲得標高</small>
+          ${impact ? `<em class="ride-impact"><i data-lucide="wrench"></i>${escapeHtml(impact)}</em>` : ""}
+        </div>
+        <div class="ride-tags">${tags.map((tag) => `<span class="${rideTagClass(ride, tag)}">${escapeHtml(tag)}</span>`).join("")}</div>
+      </article>
+    `;
+  };
+
+  const updateRideFilterChips = (filters) => {
+    const container = phone.querySelector(".active-filter-chips");
+    if (!container) return;
+    const chips = [];
+    ["bike", "weather", "road", "intensity", "period"].forEach((key) => {
+      if (filters[key] !== "all") chips.push({ key, label: rideLabel(key, filters[key]) });
+    });
+    if (filters.sort !== "newest") chips.push({ key: "sort", label: rideLabel("sort", filters.sort) });
+    if (filters.query) chips.push({ key: "query", label: `検索: ${filters.query}` });
+    container.innerHTML = chips.map((chip) => `<button class="active-filter-chip" data-clear-filter="${chip.key}" type="button">${escapeHtml(chip.label)}<i data-lucide="x"></i></button>`).join("");
+  };
+
+  const updateRideViewFooter = (rides) => {
+    const totalKm = rides.reduce((sum, ride) => sum + ride.distanceKm, 0);
+    const totalDuration = rides.reduce((sum, ride) => sum + durationToSeconds(ride.duration), 0);
+    const footer = phone.querySelector(".ride-total");
+    if (footer) footer.innerHTML = `<i data-lucide="bar-chart-3"></i>総ライド数: ${rides.length}回　|　総距離: ${formatDistance(totalKm, unitSettings, 1)}${totalDuration ? `　|　総時間: ${secondsToDuration(totalDuration)}` : ""}`;
+  };
+
+  const renderRideList = () => {
+    const { rides, filters } = visibleRideData();
+    const timeline = phone.querySelector(".ride-timeline");
+    if (timeline) {
+      const groups = rides.reduce((map, ride) => {
+        const key = ride.date?.slice(0, 7) || "unknown";
+        if (!map.has(key)) map.set(key, []);
+        map.get(key).push(ride);
+        return map;
+      }, new Map());
+      timeline.innerHTML = [...groups.values()].map((group) => `<h2>${rideMonthLabel(group[0]?.date)}</h2>${group.map(rideCardHtml).join("")}`).join("");
+    }
+    phone.querySelector(".ride-empty")?.toggleAttribute("hidden", rides.length > 0);
+    const count = phone.querySelector(".filter-count");
+    if (count) count.textContent = `表示件数：${rides.length}件`;
+    updateRideFilterChips(filters);
+    updateRideViewFooter(rides);
+    window.lucide?.createIcons();
+  };
+
+  const applyRideViewFilters = (feedback = true) => {
+    renderRideList();
+    if (feedback) showToast("フィルターを適用しました");
+  };
+
+  const resetRideViewFilters = () => {
+    phone.querySelectorAll(".filter-chip-group").forEach((group) => {
+      const defaultValue = group.dataset.filterGroup === "sort" ? "newest" : "all";
+      group.querySelectorAll(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip.dataset.value === defaultValue));
+    });
+    const search = phone.querySelector(".js-ride-search");
+    if (search) search.value = "";
+    renderRideList();
+  };
+
+  const openRideDetailSheet = (rideId) => {
+    const ride = collectRideData().map(normalizeRide).find((item) => item.id === rideId);
+    if (!ride) return;
+    const impact = rideImpactText(ride) || "メンテ影響は小さめです。";
+    const tags = [...new Set([rideLabel("weather", ride.weather), rideLabel("road", ride.road), rideLabel("intensity", ride.intensity), ...(ride.tags || [])].filter(Boolean))];
+    openDynamicSheet("ride-detail", ride.title, `
+      <section class="ride-detail-sheet" data-ride-id="${escapeHtml(ride.id)}">
+        <div class="ride-detail-meta">
+          <span>${formatDisplayDate(ride.date, unitSettings.dateFormat)}</span>
+          <strong>${escapeHtml(bikes[ride.bikeId]?.name || "BIKE")}</strong>
+        </div>
+        <div class="ride-detail-stats">
+          <article><span>距離</span><strong>${formatDistance(ride.distanceKm, unitSettings, 1)}</strong></article>
+          <article><span>時間</span><strong>${escapeHtml(ride.duration)}</strong></article>
+          <article><span>平均速度</span><strong>${formatSpeed(ride.averageSpeedKmh, unitSettings, 1)}</strong></article>
+          <article><span>獲得標高</span><strong>${formatNumber(ride.elevationM, 0)} m</strong></article>
+        </div>
+        <div class="ride-tags detail-tags">${tags.map((tag) => `<span class="${rideTagClass(ride, tag)}">${escapeHtml(tag)}</span>`).join("")}</div>
+        <div class="simple-copy">
+          <p>${escapeHtml(ride.memo || "メモはありません。")}</p>
+          <p><strong>メンテ影響</strong><br>${escapeHtml(impact)}</p>
+        </div>
+        <div class="ride-detail-actions detail-primary-actions">
+          <button class="primary-action compact js-ride-edit" type="button"><i data-lucide="pencil"></i>編集</button>
+          <button class="mini-action js-ride-duplicate" type="button"><i data-lucide="copy"></i>複製</button>
+          <button class="mini-action danger js-ride-delete-confirm" type="button"><i data-lucide="trash-2"></i>削除</button>
+        </div>
+      </section>
+    `, "ride-detail-bottom-sheet");
+  };
+
+  const deleteRide = (rideId) => {
+    ridesData = collectRideData().filter((ride) => ride.id !== rideId);
+    saveStoredList(RIDES_STORAGE_KEY, ridesData);
+    closeAllSheets();
+    renderRideList();
+    showToast("ライドを削除しました");
+  };
+
+  const duplicateRide = (rideId) => {
+    const ride = collectRideData().map(normalizeRide).find((item) => item.id === rideId);
+    if (!ride) return;
+    ridesData = [{ ...ride, id: `ride-${Date.now()}`, title: `${ride.title} コピー` }, ...collectRideData()];
+    saveStoredList(RIDES_STORAGE_KEY, ridesData);
+    closeAllSheets();
+    renderRideList();
+    showToast("ライドを複製しました");
+  };
+
+  const legacyMaintenanceItemSummary = (item) => {
+    if (item.status === "checked_ok") {
+      return `確認日：${item.checkedAt ? formatDisplayDate(item.checkedAt, unitSettings.dateFormat) : "未記録"}`;
+    }
+    if (item.status === "completed") {
+      return `整備日：${item.completedAt ? formatDisplayDate(item.completedAt, unitSettings.dateFormat) : "未記録"}`;
+    }
+    if (item.status === "snoozed") {
+      if (item.snoozedUntilKm) return `${formatDistance(item.snoozedUntilKm - item.currentKm, unitSettings, 0)} 後に再通知`;
+      if (item.snoozedUntil) return `${formatDisplayDate(item.snoozedUntil, unitSettings.dateFormat)} まで延期`;
+      return "指定タイミングまで通知を停止中";
+    }
+    const delta = (item.currentKm || 0) - (item.dueKm || 0);
+    if (delta >= 0) return `交換目安を ${formatDistance(delta, unitSettings, 0)} 超えています`;
+    return `目安まで ${formatDistance(Math.abs(delta), unitSettings, 0)}`;
+  };
+
+  const legacyMaintenanceItemBody = (item) => {
+    if (item.status === "needs_service") return "整備が必要として保存されています。整備したら記録してください。";
+    if (item.status === "pending_check") return "状態を確認してください。問題なければ確認済みにできます。";
+    if (item.status === "checked_ok") return item.note || "問題なしとして確認済みです。次回目安まで通知しません。";
+    if (item.status === "snoozed") return item.note || "指定したタイミングまで通知しません。";
+    return item.note || "整備記録に保存されています。";
+  };
+
+  const legacyMaintenanceActionsHtml = (item) => {
+    if (item.status === "pending_check") {
+      return `
+        <div class="maintenance-actions">
+          <button class="mini-action js-maintenance-check" data-item-id="${item.id}" type="button">確認した</button>
+          <button class="mini-action js-maintenance-snooze" data-item-id="${item.id}" type="button">あとで通知</button>
+          <button class="mini-action danger js-maintenance-service" data-item-id="${item.id}" type="button">整備する</button>
+        </div>
+      `;
+    }
+    if (item.status === "needs_service") {
+      return `<div class="maintenance-actions"><button class="mini-action danger js-maintenance-complete" data-item-id="${item.id}" type="button">整備済みにする</button><button class="mini-action js-maintenance-snooze" data-item-id="${item.id}" type="button">あとで通知</button></div>`;
+    }
+    return "";
+  };
+
+  const legacyRenderMaintenanceItem = (item) => {
+    const meta = MAINTENANCE_STATUS_META[item.status] || MAINTENANCE_STATUS_META.pending_check;
+    const bike = bikes[item.bikeId];
+    return `
+      <article class="maintenance-item maintenance-card" data-item-id="${item.id}" data-status="${item.status}">
+        <i data-lucide="${meta.icon}"></i>
+        <div>
+          <h3>${item.title}</h3>
+          <p>${bike?.name || "BIKE"} ・ ${maintenanceItemSummary(item)}</p>
+          <small>${maintenanceItemBody(item)}</small>
+          ${maintenanceActionsHtml(item)}
+        </div>
+        <strong>${meta.label}</strong>
+      </article>
+    `;
+  };
+
+  const legacyRenderMaintenance = () => {
+    normalizeMaintenanceStatuses();
+    const screen = phone.querySelector('[data-screen="maintenance"]');
+    if (!screen) return;
+    const tabs = screen.querySelector(".filter-tabs");
+    if (tabs && !tabs.dataset.redesigned) {
+      tabs.dataset.redesigned = "true";
+      tabs.innerHTML = `<button class="active" data-maintenance-filter="all">すべて</button>${MAINTENANCE_STATUS_ORDER.map((status) => `<button data-maintenance-filter="${status}">${statusLabel(status)}</button>`).join("")}`;
+    }
+    screen.querySelectorAll(".maintenance-block").forEach((block) => block.remove());
+    const empty = screen.querySelector(".maintenance-empty");
+    MAINTENANCE_STATUS_ORDER.forEach((status) => {
+      const meta = MAINTENANCE_STATUS_META[status];
+      const items = maintenanceItems.filter((item) => item.status === status);
+      empty?.insertAdjacentHTML("beforebegin", `
+        <section class="maintenance-block ${meta.className}" data-maintenance-status="${status}">
+          <h2><i data-lucide="${meta.icon}"></i>${meta.label} <span>${items.length}</span></h2>
+          ${items.map(renderMaintenanceItem).join("")}
+        </section>
+      `);
+    });
+    saveMaintenanceState();
+    applyMaintenanceFilter(screen.querySelector(".filter-tabs .active")?.dataset.maintenanceFilter || "all");
+    window.lucide?.createIcons();
+  };
+
+  const legacyApplyMaintenanceFilter = (filter = "all") => {
+    const screen = phone.querySelector('[data-screen="maintenance"]');
+    if (!screen) return;
+    screen.querySelectorAll(".filter-tabs button").forEach((button) => button.classList.toggle("active", button.dataset.maintenanceFilter === filter));
+    let visibleCount = 0;
+    screen.querySelectorAll(".maintenance-block").forEach((block) => {
+      const visible = filter === "all" || block.dataset.maintenanceStatus === filter;
+      block.hidden = !visible;
+      if (visible && block.querySelector(".maintenance-item")) visibleCount += 1;
+    });
+    const empty = screen.querySelector(".maintenance-empty");
+    if (empty) empty.hidden = visibleCount > 0;
+  };
+
+  const legacySetupMaintenanceFilter = () => {
+    phone.querySelector('[data-screen="maintenance"] .filter-tabs')?.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-maintenance-filter]");
+      if (tab) applyMaintenanceFilter(tab.dataset.maintenanceFilter);
+    });
+  };
+
+  const maintenancePartOptions = () => [
+    ["chain", "チェーン"],
+    ["lube", "注油"],
+    ["brake", "ブレーキ"],
+    ["tire", "タイヤ"],
+    ["cable", "ワイヤー"],
+    ["sprocket", "スプロケット"],
+    ["other", "その他"],
+  ];
+  const maintenanceWorkTypes = ["清掃", "注油", "調整", "交換", "点検", "その他"];
+  const maintenanceGoodStatuses = ["checked_ok", "completed"];
+
+  const maintenanceStatusLabel = (status) => ({
+    needs_service: "要整備",
+    pending_check: "要確認",
+    snoozed: "延期中",
+    checked_ok: "確認済み",
+    completed: "整備済み",
+  }[status] || statusLabel(status));
+
+  const maintenanceSummaryBuckets = () => ({
+    needs_service: maintenanceItems.filter((item) => item.status === "needs_service").length,
+    pending_check: maintenanceItems.filter((item) => item.status === "pending_check").length,
+    snoozed: maintenanceItems.filter((item) => item.status === "snoozed").length,
+    good: maintenanceItems.filter((item) => maintenanceGoodStatuses.includes(item.status)).length,
+  });
+
+  const maintenancePartLabelSafe = (part) => {
+    const match = maintenancePartOptions().find(([key]) => key === part);
+    return match?.[1] || maintenancePartLabel(part);
+  };
+
+  const maintenanceLastDate = (item) => item.completedAt || item.checkedAt || item.lastDate || "";
+
+  const maintenanceSinceDistance = (item) => {
+    const fromDue = Number(item.dueKm || 0) - Number(item.intervalKm || maintenanceCycles[item.part] || 0);
+    const fallback = Math.max(0, Number(item.currentKm || 0) - fromDue);
+    return Math.max(0, Number(item.sinceKm ?? item.usageKm ?? fallback));
+  };
+
+  const maintenanceRemainingText = (item) => {
+    if (item.status === "snoozed") {
+      if (item.snoozedUntilKm) return `${formatDistance(Math.max(0, item.snoozedUntilKm - item.currentKm), unitSettings, 0)}後に再表示`;
+      if (item.snoozedUntil) return `${formatDisplayDate(item.snoozedUntil, unitSettings.dateFormat)}まで延期`;
+      return "延期中";
+    }
+    const base = item.nextCheckKm || item.dueKm;
+    if (!base) return "距離目安なし";
+    const delta = Number(base) - Number(item.currentKm || 0);
+    if (delta < 0) return `${formatDistance(Math.abs(delta), unitSettings, 0)}超過`;
+    return `残り${formatDistance(delta, unitSettings, 0)}`;
+  };
+
+  const maintenanceReasonText = (item) => {
+    if (item.note) return item.note;
+    if (item.status === "needs_service") return "整備が必要な状態として保存されています。記録を残すと次の目安に進みます。";
+    if (item.status === "pending_check") return "まず状態を見て判断する項目です。問題なければ確認OKで先に進めます。";
+    if (item.status === "snoozed") return "指定したタイミングまで確認項目を控えめに表示しています。";
+    if (item.status === "checked_ok") return "状態確認済みです。次の確認距離まで通知を控えます。";
+    return "整備記録として保存されています。";
+  };
+
+  const syncMaintenanceItemToComponent = (item) => {
+    const component = bikeComponents.find((part) => part.id === item.id || (part.bikeId === item.bikeId && part.type === item.part));
+    if (!component) return;
+    component.status = item.status;
+    component.currentKm = item.currentKm;
+    component.checkedAt = item.checkedAt || component.checkedAt;
+    component.completedAt = item.completedAt || component.completedAt;
+    component.nextCheckKm = item.nextCheckKm || component.nextCheckKm;
+    component.snoozedUntil = item.snoozedUntil || null;
+    component.snoozedUntilKm = item.snoozedUntilKm || null;
+    component.memo = item.note || component.memo;
+    if (item.completedAt && item.lastWorkType === "交換") {
+      component.installedDistanceKm = item.currentKm;
+      component.usageKm = 0;
+    }
+    saveComponents();
+  };
+
+  const persistMaintenanceSideEffects = () => {
+    saveMaintenanceState();
+    saveStoredList(COSTS_STORAGE_KEY, costsData);
+    saveComponents();
+    renderHomeDashboard();
+    renderDetailOverview(currentBikeId);
+    renderDetailHistory(currentBikeId);
+    renderNotifications();
+  };
+
+  const openMaintenanceRecordSheet = (itemId = "") => {
+    const item = findMaintenanceItem(itemId);
+    const selectedBike = item?.bikeId || (maintenanceBikeFilter !== "all" && bikes[maintenanceBikeFilter] ? maintenanceBikeFilter : preferredBikeId);
+    const selectedPart = item?.part || "chain";
+    const distance = item?.currentKm ?? parseNumber(bikes[selectedBike]?.distance);
+    openDynamicSheet("maintenance-record", "整備記録", `
+      <div class="form-grid maintenance-form-sheet" data-item-id="${escapeHtml(item?.id || "")}">
+        <label class="form-field"><span>対象バイク</span><select class="js-bike-select" name="bike">${orderedBikeEntries().map(([key, bike]) => `<option value="${escapeHtml(key)}" ${key === selectedBike ? "selected" : ""}>${escapeHtml(bike.name)}</option>`).join("")}</select></label>
+        <label class="form-field"><span>パーツ</span><select name="part">${maintenancePartOptions().map(([value, label]) => `<option value="${value}" ${value === selectedPart ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="form-field"><span>種類</span><select name="type">${maintenanceWorkTypes.map((type) => `<option ${type === (item?.status === "needs_service" ? "交換" : "点検") ? "selected" : ""}>${type}</option>`).join("")}</select></label>
+        <label class="form-field"><span>日付</span><input name="date" type="date" value="${todayISO()}"></label>
+        <label class="form-field"><span>距離 km</span><input name="distance" type="number" min="0" step="0.1" inputmode="decimal" value="${Number(distance || 0).toFixed(0)}"></label>
+        <label class="form-field"><span>費用</span><input name="cost" inputmode="numeric" placeholder="未入力なら0"></label>
+        <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="作業内容、気になった音、次に見るところ">${escapeHtml(item?.note || "")}</textarea></label>
+        <div class="sheet-actions full"><button class="primary-action js-save-maintenance" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "maintenance-form-sheet");
+  };
+
+  const maintenanceRecordHtml = () => "";
+
+  const addMaintenanceRecord = () => {
+    const form = phone.querySelector(".maintenance-form-sheet");
+    if (!form) return;
+    const data = Object.fromEntries([...form.querySelectorAll("input, select, textarea")].map((field) => [field.name, field.value.trim()]));
+    if (!data.bike || !data.part || !data.type || !data.date) {
+      showToast("必要な項目を入力してください");
+      return;
+    }
+    const bike = bikes[data.bike];
+    const partLabel = maintenancePartLabelSafe(data.part);
+    const distance = parseNumber(data.distance || bike?.distance);
+    const costAmount = parseNumber(data.cost);
+    const cost = costRecord(costAmount, "JPY", data.date);
+    const intervalKm = maintenanceCycles[data.part] || 500;
+    const existing = findMaintenanceItem(form.dataset.itemId);
+    const title = `${partLabel} ${data.type}`;
+    maintenanceHistory.unshift({
+      id: `hist-${existing?.id || data.part}-${Date.now()}`,
+      bikeId: data.bike,
+      bikeName: bike?.name || "BIKE",
+      part: data.part,
+      title,
+      date: data.date,
+      distanceKm: distance,
+      note: data.memo || "",
+      workType: data.type,
+      cost,
+    });
+    if (costAmount > 0) {
+      costsData = [{
+        id: `cost-maintenance-${Date.now()}`,
+        bikeId: data.bike,
+        category: "labor",
+        categoryLabel: "工賃",
+        relatedPart: partLabel,
+        part: partLabel,
+        title,
+        date: data.date,
+        baseAmountJPY: cost.baseAmountJPY,
+        originalAmount: costAmount,
+        originalCurrency: "JPY",
+        memo: data.memo || "",
+        source: "maintenance",
+      }, ...collectCostData()];
+    }
+    const item = existing || {
+      id: `maint-${data.bike}-${data.part}-${Date.now()}`,
+      triggerType: "distance",
+      nextCheckDate: null,
+      lastNotifiedAt: null,
+    };
+    Object.assign(item, {
+      bikeId: data.bike,
+      part: data.part,
+      title,
+      currentKm: distance,
+      dueKm: distance + intervalKm,
+      intervalKm,
+      nextCheckKm: distance + intervalKm,
+      status: "completed",
+      completedAt: data.date,
+      checkedAt: data.date,
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      note: data.memo || `${data.type}を記録済み`,
+      lastWorkType: data.type,
+      lastNotifiedAt: null,
+    });
+    if (!existing) maintenanceItems.unshift(item);
+    syncMaintenanceItemToComponent(item);
+    closeAllSheets();
+    renderMaintenance();
+    persistMaintenanceSideEffects();
+    showToast("整備を記録しました");
+  };
+
+  const updateMaintenanceItemStatus = (itemId, status, updates = {}) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    Object.assign(item, updates, { status });
+    syncMaintenanceItemToComponent(item);
+    renderMaintenance();
+    persistMaintenanceSideEffects();
+  };
+
+  const markMaintenanceCheckedOk = (itemId, note = "") => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    const nextKm = item.currentKm + Math.max(100, Math.round((item.intervalKm || maintenanceCycles[item.part] || 500) * 0.25));
+    const bike = bikes[item.bikeId];
+    maintenanceHistory.unshift({
+      id: `hist-check-${item.id}-${Date.now()}`,
+      bikeId: item.bikeId,
+      bikeName: bike?.name || "BIKE",
+      part: item.part,
+      title: `${maintenancePartLabelSafe(item.part)} 確認OK`,
+      date: todayISO(),
+      distanceKm: item.currentKm,
+      note: note || "状態確認OK",
+      workType: "点検",
+      cost: costRecord(0, "JPY", todayISO()),
+    });
+    updateMaintenanceItemStatus(itemId, "checked_ok", {
+      checkedAt: todayISO(),
+      nextCheckKm: nextKm,
+      nextCheckDate: null,
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      note: note || "問題なし。次の確認タイミングまで見守ります。",
+      lastNotifiedAt: null,
+    });
+    closeAllSheets();
+    showToast("確認OKとして記録しました");
+  };
+
+  const markMaintenanceNeedsService = (itemId, note = "") => {
+    updateMaintenanceItemStatus(itemId, "needs_service", { note: note || "整備が必要な状態です", snoozedUntil: null, snoozedUntilKm: null, lastNotifiedAt: null });
+    closeAllSheets();
+    showToast("要整備にしました");
+  };
+
+  const openSnoozeSheet = (itemId) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    openDynamicSheet("maintenance-snooze", "延期", `
+      <div class="simple-copy"><p>${escapeHtml(item.title)} は、指定したタイミングまで確認項目から少し下げておきます。</p></div>
+      <div class="sheet-actions action-stack" data-item-id="${escapeHtml(item.id)}">
+        <button class="settings-row js-maintenance-snooze-option" data-km="100" type="button"><i data-lucide="route"></i><div><h3>100km後</h3><p>${formatDistance(100, unitSettings, 0)} 走ったら再表示</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-km="300" type="button"><i data-lucide="route"></i><div><h3>300km後</h3><p>${formatDistance(300, unitSettings, 0)} 走ったら再表示</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-days="7" type="button"><i data-lucide="calendar-range"></i><div><h3>1週間後</h3><p>${formatDisplayDate(todayISO(7), unitSettings.dateFormat)} に再表示</p></div></button>
+        <button class="settings-row js-maintenance-snooze-option" data-days="30" type="button"><i data-lucide="calendar-days"></i><div><h3>1か月後</h3><p>${formatDisplayDate(todayISO(30), unitSettings.dateFormat)} に再表示</p></div></button>
+        <button class="settings-row js-maintenance-snooze-custom" type="button"><i data-lucide="sliders-horizontal"></i><div><h3>カスタム</h3><p>距離か日付を指定</p></div></button>
+      </div>
+    `, "action-menu-sheet");
+  };
+
+  const openCustomSnoozeSheet = (itemId) => {
+    const item = findMaintenanceItem(itemId);
+    if (!item) return;
+    openDynamicSheet("maintenance-snooze-custom", "延期をカスタム", `
+      <div class="form-grid maintenance-custom-snooze" data-item-id="${escapeHtml(item.id)}">
+        <label class="form-field"><span>距離 km</span><input name="km" type="number" min="0" step="1" inputmode="numeric" placeholder="例: 180"></label>
+        <label class="form-field"><span>日付</span><input name="date" type="date"></label>
+        <p class="form-field full optional-input-note">どちらか一方で大丈夫です。距離を入れると、その距離を走ったあとに戻します。</p>
+        <div class="sheet-actions full"><button class="primary-action js-maintenance-snooze-custom-save" type="button">延期する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "simple-info-sheet");
+  };
+
+  const snoozeMaintenanceItem = (button) => {
+    const item = findMaintenanceItem(button.closest("[data-item-id]")?.dataset.itemId);
+    if (!item) return;
+    const km = Number(button.dataset.km || 0);
+    updateMaintenanceItemStatus(item.id, "snoozed", {
+      snoozedUntil: button.dataset.days ? todayISO(Number(button.dataset.days)) : null,
+      snoozedUntilKm: km ? item.currentKm + km : null,
+      note: button.querySelector("h3")?.textContent || "延期中",
+    });
+    closeAllSheets();
+    showToast("延期しました");
+  };
+
+  const saveCustomSnooze = () => {
+    const sheet = phone.querySelector(".maintenance-custom-snooze");
+    const item = findMaintenanceItem(sheet?.dataset.itemId);
+    if (!sheet || !item) return;
+    const km = parseNumber(sheet.querySelector('[name="km"]')?.value);
+    const date = sheet.querySelector('[name="date"]')?.value;
+    if (!km && !date) {
+      showToast("距離か日付を入力してください");
+      return;
+    }
+    updateMaintenanceItemStatus(item.id, "snoozed", {
+      snoozedUntil: date || null,
+      snoozedUntilKm: km ? item.currentKm + km : null,
+      note: km ? `${formatDistance(km, unitSettings, 0)}後に確認` : `${formatDisplayDate(date, unitSettings.dateFormat)}に確認`,
+    });
+    closeAllSheets();
+    showToast("延期しました");
+  };
+
+  const unsnoozeMaintenanceItem = (itemId) => {
+    updateMaintenanceItemStatus(itemId, "pending_check", {
+      snoozedUntil: null,
+      snoozedUntilKm: null,
+      note: "延期を解除しました。都合のよいタイミングで確認できます。",
+      lastNotifiedAt: null,
+    });
+    showToast("延期を解除しました");
+  };
+
+  const completeMaintenanceItem = (itemId) => openMaintenanceRecordSheet(itemId);
+
+  const maintenanceActionsHtml = (item) => `<div class="maintenance-actions"><button class="mini-action primary js-maintenance-ok-direct" data-item-id="${escapeHtml(item.id)}" type="button">確認OK</button><button class="mini-action js-maintenance-record-item" data-item-id="${escapeHtml(item.id)}" type="button">整備記録</button><button class="mini-action js-maintenance-snooze" data-item-id="${escapeHtml(item.id)}" type="button">あとで</button></div>`;
+
+  const renderMaintenanceItem = (item) => {
+    const meta = MAINTENANCE_STATUS_META[item.status] || MAINTENANCE_STATUS_META.pending_check;
+    const bike = bikes[item.bikeId];
+    const lastDate = maintenanceLastDate(item);
+    const interval = item.intervalKm || maintenanceCycles[item.part] || 0;
+    return `
+      <article class="maintenance-item maintenance-card" data-item-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" data-bike-id="${escapeHtml(item.bikeId)}">
+        <div class="maintenance-card-top">
+          <div class="maintenance-card-icon"><i data-lucide="${meta.icon}"></i></div>
+          <div class="maintenance-card-title">
+            <span>${escapeHtml(maintenancePartLabelSafe(item.part))}</span>
+            <h3>${escapeHtml(item.title)}</h3>
+            <p>${escapeHtml(bike?.name || "BIKE")}</p>
+          </div>
+          <strong class="maintenance-status-pill ${meta.className}">${maintenanceStatusLabel(item.status)}</strong>
+        </div>
+        <div class="maintenance-metrics">
+          <article><span>前回</span><strong>${lastDate ? formatDisplayDate(lastDate, unitSettings.dateFormat) : "未記録"}</strong></article>
+          <article><span>前回から</span><strong>${formatDistance(maintenanceSinceDistance(item), unitSettings, 0)}</strong></article>
+          <article><span>目安</span><strong>${interval ? formatDistance(interval, unitSettings, 0) : "なし"}</strong></article>
+          <article><span>残り/超過</span><strong>${maintenanceRemainingText(item)}</strong></article>
+        </div>
+        <p class="maintenance-reason">${escapeHtml(maintenanceReasonText(item))}</p>
+        ${maintenanceActionsHtml(item)}
+      </article>
+    `;
+  };
+
+  const renderMaintenanceSummary = (screen) => {
+    const summary = maintenanceSummaryBuckets();
+    let panel = screen.querySelector(".maintenance-summary-card");
+    if (!panel) {
+      screen.querySelector(".filter-tabs")?.insertAdjacentHTML("beforebegin", `<section class="maintenance-summary-card"></section>`);
+      panel = screen.querySelector(".maintenance-summary-card");
+    }
+    panel.innerHTML = [
+      ["needs_service", "要整備", summary.needs_service, "wrench"],
+      ["pending_check", "要確認", summary.pending_check, "search-check"],
+      ["snoozed", "延期中", summary.snoozed, "clock-3"],
+      ["good", "良好", summary.good, "shield-check"],
+    ].map(([key, label, count, icon]) => `<article class="${key} ${count ? "" : "quiet"}"><i data-lucide="${icon}"></i><span>${label}</span><strong>${count}</strong></article>`).join("");
+  };
+
+  const ensureMaintenanceBikeFilter = (screen) => {
+    let bar = screen.querySelector(".maintenance-bike-tabs");
+    if (!bar) {
+      screen.querySelector(".filter-tabs")?.insertAdjacentHTML("beforebegin", `<div class="maintenance-bike-tabs"></div>`);
+      bar = screen.querySelector(".maintenance-bike-tabs");
+    }
+    const options = [["all", "全体"], ...orderedBikeEntries().map(([key, bike]) => [key, bike.name])];
+    if (!bikes[maintenanceBikeFilter]) maintenanceBikeFilter = "all";
+    bar.innerHTML = options.map(([key, label]) => `<button class="${key === maintenanceBikeFilter ? "active" : ""}" data-maintenance-bike="${escapeHtml(key)}" type="button">${escapeHtml(label)}</button>`).join("");
+  };
+
+  const renderMaintenanceFocusCard = (screen, visibleItems) => {
+    let card = screen.querySelector(".maintenance-focus-card");
+    if (!card) {
+      screen.querySelector(".filter-tabs")?.insertAdjacentHTML("afterend", `<section class="maintenance-focus-card"></section>`);
+      card = screen.querySelector(".maintenance-focus-card");
+    }
+    const item = [...visibleItems].sort((a, b) => dashboardStatusRank(a) - dashboardStatusRank(b) || ((b.currentKm || 0) - (b.dueKm || 0)) - ((a.currentKm || 0) - (a.dueKm || 0)))[0];
+    if (!item) {
+      card.innerHTML = `<div class="maintenance-focus-main green"><i data-lucide="circle-check"></i><div><span>今やること</span><h2>整備項目は落ち着いています</h2><p>フィルターを変えると確認済みの項目も見られます。</p></div></div>`;
+      return;
+    }
+    const bike = bikes[item.bikeId];
+    card.innerHTML = `
+      <div class="maintenance-focus-main ${dashboardAccent(item)}">
+        <i data-lucide="${MAINTENANCE_STATUS_META[item.status]?.icon || "wrench"}"></i>
+        <div><span>今やること</span><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(bike?.name || "BIKE")} ・ ${maintenanceRemainingText(item)}</p></div>
+      </div>
+      ${maintenanceActionsHtml(item)}
+    `;
+  };
+
+  const renderMaintenance = () => {
+    normalizeMaintenanceStatuses();
+    const screen = phone.querySelector('[data-screen="maintenance"]');
+    if (!screen) return;
+    const tabs = screen.querySelector(".filter-tabs");
+    if (tabs) {
+      tabs.dataset.redesigned = "true";
+      tabs.innerHTML = `<button class="${maintenanceStatusFilter === "all" ? "active" : ""}" data-maintenance-filter="all">すべて</button>${MAINTENANCE_STATUS_ORDER.map((status) => `<button class="${maintenanceStatusFilter === status ? "active" : ""}" data-maintenance-filter="${status}">${maintenanceStatusLabel(status)}</button>`).join("")}`;
+    }
+    renderMaintenanceSummary(screen);
+    ensureMaintenanceBikeFilter(screen);
+    screen.querySelectorAll(".maintenance-block").forEach((block) => block.remove());
+    const empty = screen.querySelector(".maintenance-empty");
+    const visibleItems = maintenanceItems.filter((item) => (maintenanceStatusFilter === "all" || item.status === maintenanceStatusFilter) && (maintenanceBikeFilter === "all" || item.bikeId === maintenanceBikeFilter));
+    renderMaintenanceFocusCard(screen, visibleItems);
+    MAINTENANCE_STATUS_ORDER.forEach((status) => {
+      const meta = MAINTENANCE_STATUS_META[status];
+      const items = visibleItems.filter((item) => item.status === status);
+      if (!items.length && maintenanceStatusFilter !== status) return;
+      empty?.insertAdjacentHTML("beforebegin", `
+        <section class="maintenance-block ${meta.className}" data-maintenance-status="${status}">
+          <h2><i data-lucide="${meta.icon}"></i>${maintenanceStatusLabel(status)} <span>${items.length}</span></h2>
+          ${items.map(renderMaintenanceItem).join("")}
+        </section>
+      `);
+    });
+    if (empty) empty.hidden = visibleItems.length > 0;
+    saveMaintenanceState();
+    window.lucide?.createIcons();
+  };
+
+  const applyMaintenanceFilter = (filter = maintenanceStatusFilter, bike = maintenanceBikeFilter) => {
+    maintenanceStatusFilter = filter || "all";
+    maintenanceBikeFilter = bike || "all";
+    renderMaintenance();
+  };
+
+  const setupMaintenanceFilter = () => {
+    const screen = phone.querySelector('[data-screen="maintenance"]');
+    screen?.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-maintenance-filter]");
+      if (tab) return applyMaintenanceFilter(tab.dataset.maintenanceFilter, maintenanceBikeFilter);
+      const bike = event.target.closest("[data-maintenance-bike]");
+      if (bike) return applyMaintenanceFilter(maintenanceStatusFilter, bike.dataset.maintenanceBike);
+    });
+  };
+
+  const choiceSheet = (name, title, fieldName, options, message) => openDynamicSheet(name, title, `
+    <div class="form-grid">
+      <div class="filter-chip-group single-choice" data-choice="${fieldName}">
+        ${options.map((option) => `<button class="filter-chip ${option === themeMode ? "active" : ""}" data-value="${option}" type="button">${option}</button>`).join("")}
+      </div>
+      <button class="primary-action js-choice-save" data-message="${message}" type="button">保存する</button>
+    </div>
+  `, "simple-info-sheet");
+
+  const unitSelect = (name, label, options) => `
+    <label class="form-field">
+      <span>${label}</span>
+      <select name="${name}">
+        ${options.map((option) => `<option value="${option}" ${unitSettings[name] === option ? "selected" : ""}>${option}</option>`).join("")}
+      </select>
+    </label>
+  `;
+
+  const openUnitSettingsSheet = () => openDynamicSheet("unit-settings", "単位設定", `
+    <div class="form-grid unit-settings-sheet">
+      ${unitSelect("distance", "距離", ["km", "mile"])}
+      ${unitSelect("speed", "速度", ["km/h", "mph"])}
+      ${unitSelect("weight", "重量", ["kg", "lb"])}
+      ${unitSelect("currency", "通貨", ["JPY", "USD", "EUR"])}
+      ${unitSelect("dateFormat", "日付形式", ["YYYY/MM/DD", "MM/DD/YYYY", "DD/MM/YYYY"])}
+      <p class="unit-note">※通貨換算は参考値です。実際の為替レートとは異なる場合があります。</p>
+      <div class="sheet-actions full">
+        <button class="primary-action js-save-units" type="button">保存する</button>
+        <button class="danger-action js-close-sheet" type="button">キャンセル</button>
+      </div>
+    </div>
+  `, "unit-settings-sheet");
+
+  const persistUnitSettings = () => {
+    const sheet = phone.querySelector(".unit-settings-sheet");
+    if (!sheet) return;
+    unitSettings = {
+      distance: sheet.querySelector('[name="distance"]')?.value || DEFAULT_UNIT_SETTINGS.distance,
+      speed: sheet.querySelector('[name="speed"]')?.value || DEFAULT_UNIT_SETTINGS.speed,
+      weight: sheet.querySelector('[name="weight"]')?.value || DEFAULT_UNIT_SETTINGS.weight,
+      currency: sheet.querySelector('[name="currency"]')?.value || DEFAULT_UNIT_SETTINGS.currency,
+      dateFormat: sheet.querySelector('[name="dateFormat"]')?.value || DEFAULT_UNIT_SETTINGS.dateFormat,
+    };
+    saveUnitSettings(unitSettings);
+    refreshBikeCards();
+    setDetailBike(currentBikeId);
+    setCostView(phone.querySelector(".cost-bike-tabs .active")?.dataset.costFilter || "all");
+    applyUnitDisplays();
+    closeAllSheets();
+    showToast("単位設定を保存しました");
+  };
+
+  const backupStats = () => ({
+    bikes: orderedBikeEntries().length,
+    rides: collectRideData().length,
+    maintenanceHistory: maintenanceHistory.length,
+    costs: collectCostData().length,
+  });
+
+  const renderBackupSheet = () => {
+    const sheet = phone.querySelector(".backup-sheet");
+    if (!sheet) return;
+    const stats = backupStats();
+    const lastBackup = localStorage.getItem(LAST_BACKUP_KEY);
+    const lastText = lastBackup ? new Date(lastBackup).toLocaleString("ja-JP") : "未実行";
+    sheet.querySelector("[data-backup-last]").textContent = lastText;
+    sheet.querySelector("[data-backup-stats]").innerHTML = `
+      <p>登録バイク：${stats.bikes}件</p>
+      <p>ライド履歴：${stats.rides}件</p>
+      <p>整備履歴：${stats.maintenanceHistory}件</p>
+      <p>維持費：${stats.costs}件</p>
+    `;
+  };
+
+  const openBackupSheet = () => {
+    openDynamicSheet("backup", "データバックアップ", `
+      <div class="backup-sheet">
+        <div class="simple-copy">
+          <p>登録バイク、整備履歴、ライド履歴、維持費、設定をバックアップできます。</p>
+          <p>最終バックアップ：<strong data-backup-last>未実行</strong></p>
+          <div data-backup-stats></div>
+        </div>
+        <div class="sheet-actions action-stack">
+          <button class="primary-action js-export-backup" type="button">バックアップを書き出す</button>
+          <button class="primary-action caution-action js-import-backup" type="button">バックアップを読み込む</button>
+          <button class="danger-action js-reset-data" type="button">データを初期化する</button>
+        </div>
+        <input class="js-backup-file" type="file" accept="application/json,.json" hidden>
+      </div>
+    `, "simple-info-sheet");
+    renderBackupSheet();
+  };
+
+  const openSimpleInfoSheet = (type) => {
+    const sheets = {
+      version: ["バージョン情報", `<div class="simple-copy"><h3>Bike Garage 1.0.0</h3><p>自転車の状態、整備、維持費をガレージ感のあるUIで管理するプロトタイプです。</p></div>`],
+      integration: ["Strava連携", `<div class="simple-copy"><h3>未連携</h3><p>Stravaとはまだ連携していません。</p></div>`],
+      help: ["ヘルプ", `<div class="simple-copy"><p>ホームでバイク状態を確認</p><p>ライド履歴で走行記録を管理</p><p>整備で交換・点検を記録</p><p>維持費で費用を確認</p></div>`],
+      costInfo: ["維持費について", `<div class="simple-copy"><p>1kmあたりの維持費は、表示対象の年間維持費を、そのバイクの総走行距離で割って計算します。全体表示では、対象バイクの費用合計を総走行距離合計で割ります。</p><p>現在の集計にはパーツ代、工賃、消耗品、工具、アクセサリーなどの維持費を含めます。購入価格は含めません。</p><p>将来の設定で「購入価格を含める / 含めない」を切り替えられるよう、購入価格は維持費とは別の扱いにしています。</p></div>`],
+      maintenanceHelp: ["整備ステータス", `<div class="simple-copy"><p>要整備：作業が必要そうな項目です。整備記録で次の目安に進みます。</p><p>要確認：まず状態を見る項目です。問題なければ確認OKで大丈夫です。</p><p>延期中：指定した距離や日付まで、確認項目を控えめにします。</p><p>確認済み：状態確認だけを記録した項目です。交換を迫るものではありません。</p></div>`],
+    };
+    const data = sheets[type];
+    if (data) openDynamicSheet(type, data[0], data[1], "simple-info-sheet");
+  };
+
+  const openBikeList = () => openDynamicSheet("bike-list", "登録バイク一覧", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<article class="settings-row"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>${bike.distance} km</p></div><button class="text-action js-edit-listed-bike" data-bike-id="${key}" type="button">編集</button></article>`).join("")}</div>`, "bike-list-sheet");
+  const openMainBikePicker = () => openDynamicSheet("main-bike", "メインバイク設定", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<button class="settings-row js-pick-main-bike" data-bike-id="${key}" type="button"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>${bike.distance} km</p></div><i data-lucide="chevron-right"></i></button>`).join("")}</div>`, "bike-list-sheet");
+
+  const entryScreen = () => phone.querySelector('[data-screen="entry"]');
+
+  const normalizeDurationInput = (value) => {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    if (/^\d+:\d{1,2}(:\d{1,2})?$/.test(raw)) {
+      const parts = raw.split(":").map((part) => Number(part));
+      const h = parts.length === 3 ? parts[0] : 0;
+      const m = parts.length === 3 ? parts[1] : parts[0];
+      const s = parts.length === 3 ? parts[2] : parts[1];
+      return `${h}:${String(m || 0).padStart(2, "0")}:${String(s || 0).padStart(2, "0")}`;
+    }
+    const hours = parseNumber(raw);
+    return hours ? secondsToDuration(Math.round(hours * 3600)) : "";
+  };
+
+  const defaultRideTitle = () => {
+    const date = entryScreen()?.querySelector('[name="rideDate"]')?.value || todayISO();
+    const [, month, day] = date.split("-");
+    return month && day ? `${Number(month)}/${Number(day)} ライド` : "ライド";
+  };
+
+  const prepareRideEntry = (rideId = null) => {
+    const ride = rideId ? collectRideData().map(normalizeRide).find((item) => item.id === rideId) : null;
+    entryState = ride
+      ? { mode: "edit", rideId: ride.id, bikeId: ride.bikeId, weather: ride.weather, road: ride.road, intensity: ride.intensity }
+      : { mode: "new", rideId: null, bikeId: preferredBikeId || "new-road", weather: "sun", road: "dry", intensity: "easy" };
+  };
+
+  const setEntryFieldValue = (name, value = "") => {
+    const field = entryScreen()?.querySelector(`[name="${name}"]`);
+    if (field) field.value = value;
+  };
+
+  const calculatedAverageSpeed = (distanceKm, duration) => {
+    const durationSeconds = durationToSeconds(duration);
+    return durationSeconds && distanceKm ? distanceKm / (durationSeconds / 3600) : 0;
+  };
+
+  const entryRideValues = () => {
+    const screen = entryScreen();
+    const distanceKm = parseNumber(screen?.querySelector('[name="distanceKm"]')?.value);
+    const duration = normalizeDurationInput(screen?.querySelector('[name="duration"]')?.value);
+    const averageSpeedKmh = calculatedAverageSpeed(distanceKm, duration);
+    return {
+      bikeId: entryState.bikeId,
+      date: screen?.querySelector('[name="rideDate"]')?.value || todayISO(),
+      title: screen?.querySelector('[name="rideTitle"]')?.value.trim() || defaultRideTitle(),
+      distanceKm,
+      duration,
+      averageSpeedKmh,
+      elevationM: parseNumber(screen?.querySelector('[name="elevationM"]')?.value),
+      weather: entryState.weather,
+      road: entryState.road,
+      intensity: entryState.intensity,
+      tags: [...screen.querySelectorAll(".condition.active")].map((button) => button.textContent.trim()),
+      memo: screen?.querySelector('[name="memo"]')?.value.trim() || "",
+    };
+  };
+
+  const entryDirtySignature = () => {
+    const screen = entryScreen();
+    if (!screen) return "";
+    const fields = ["rideDate", "rideTitle", "distanceKm", "duration", "elevationM", "memo"]
+      .map((name) => `${name}:${screen.querySelector(`[name="${name}"]`)?.value || ""}`);
+    const tags = [...screen.querySelectorAll(".condition.active")].map((button) => button.textContent.trim()).sort().join(",");
+    return [...fields, `bike:${entryState.bikeId}`, `weather:${entryState.weather}`, `road:${entryState.road}`, `intensity:${entryState.intensity}`, `tags:${tags}`].join("|");
+  };
+
+  const isEntryDirty = () => {
+    const screen = entryScreen();
+    if (!screen?.classList.contains("active")) return false;
+    return Boolean(entryState.initialSignature) && entryDirtySignature() !== entryState.initialSignature;
+  };
+
+  const updateEntrySummary = () => {
+    const values = entryRideValues();
+    const screen = entryScreen();
+    screen?.querySelector('[data-entry-summary="distance"]')?.replaceChildren(document.createTextNode(formatDistance(values.distanceKm, unitSettings, 1)));
+    screen?.querySelector('[data-entry-summary="duration"]')?.replaceChildren(document.createTextNode(values.duration || "0:00:00"));
+    screen?.querySelector('[data-entry-summary="speed"]')?.replaceChildren(document.createTextNode(formatSpeed(values.averageSpeedKmh, unitSettings, 1)));
+    const speedInput = screen?.querySelector('[name="averageSpeedKmh"]');
+    if (speedInput) speedInput.value = values.averageSpeedKmh ? values.averageSpeedKmh.toFixed(1) : "";
+    const memo = screen?.querySelector('[name="memo"]');
+    const counter = screen?.querySelector("[data-entry-memo-count]");
+    if (counter && memo) counter.textContent = `${memo.value.length}/300`;
+  };
+
+  const renderRideEntry = () => {
+    const screen = entryScreen();
+    if (!screen) return;
+    if (!bikes[entryState.bikeId]) entryState.bikeId = bikeOrder.find((key) => bikes[key]) || "new-road";
+    const ride = entryState.rideId ? collectRideData().map(normalizeRide).find((item) => item.id === entryState.rideId) : null;
+    const title = screen.querySelector("[data-entry-title]");
+    if (!title) return;
+    title.textContent = entryState.mode === "edit" ? "ライド編集" : "ライド登録";
+    setEntryFieldValue("rideDate", ride?.date || todayISO());
+    setEntryFieldValue("rideTitle", ride?.title || "");
+    setEntryFieldValue("distanceKm", ride?.distanceKm || "");
+    setEntryFieldValue("duration", ride?.duration || "");
+    setEntryFieldValue("averageSpeedKmh", ride?.averageSpeedKmh || "");
+    entryScreen()?.querySelector('[name="averageSpeedKmh"]')?.setAttribute("readonly", "readonly");
+    setEntryFieldValue("elevationM", ride?.elevationM || "");
+    setEntryFieldValue("memo", ride?.memo || "");
+    entryState.weather = ride?.weather || entryState.weather || "sun";
+    entryState.road = ride?.road || entryState.road || "dry";
+    entryState.intensity = ride?.intensity || entryState.intensity || "easy";
+    screen.querySelector('[data-entry-display="bikeId"]').textContent = bikes[entryState.bikeId]?.name || "BIKE";
+    screen.querySelector('[data-entry-display="weather"]').textContent = rideLabel("weather", entryState.weather);
+    screen.querySelector('[data-entry-display="road"]').textContent = rideLabel("road", entryState.road);
+    screen.querySelector('[data-entry-display="intensity"]').textContent = rideLabel("intensity", entryState.intensity);
+    const tags = new Set(ride?.tags || []);
+    screen.querySelectorAll(".condition").forEach((button) => button.classList.toggle("active", tags.has(button.textContent.trim())));
+    updateEntrySummary();
+    entryState.initialSignature = entryDirtySignature();
+    window.lucide?.createIcons();
+  };
+
+  const updateEntryBikeChoice = () => {
+    preferredBikeId = bikes[preferredBikeId] ? preferredBikeId : (bikeOrder.find((key) => bikes[key]) || "new-road");
+    entryState.bikeId = entryState.bikeId && bikes[entryState.bikeId] ? entryState.bikeId : preferredBikeId;
+    const label = phone.querySelector('[data-entry-display="bikeId"]');
+    if (label) label.textContent = bikes[entryState.bikeId]?.name || "NEW ROAD PRO";
+  };
+
+  const updateEntryChoiceDisplays = () => {
+    const screen = entryScreen();
+    if (!screen) return;
+    screen.querySelector('[data-entry-display="bikeId"]')?.replaceChildren(document.createTextNode(bikes[entryState.bikeId]?.name || "BIKE"));
+    screen.querySelector('[data-entry-display="weather"]')?.replaceChildren(document.createTextNode(rideLabel("weather", entryState.weather)));
+    screen.querySelector('[data-entry-display="road"]')?.replaceChildren(document.createTextNode(rideLabel("road", entryState.road)));
+    screen.querySelector('[data-entry-display="intensity"]')?.replaceChildren(document.createTextNode(rideLabel("intensity", entryState.intensity)));
+  };
+
+  const openRideEntry = (rideId = null) => {
+    prepareRideEntry(rideId);
+    renderRideEntry();
+    setActiveScreen("entry", { keepEntryState: true });
+  };
+
+  const openEntryChoiceSheet = (field) => {
+    const options = field === "bikeId"
+      ? orderedBikeEntries().map(([key, bike]) => [key, bike.name, `${formatDistance(parseNumber(bike.distance), unitSettings, 0)} / ${optionalHoursDisplay(bike.hours).replace(/<[^>]+>/g, "")}`])
+      : ENTRY_CHOICE_META[field]?.options;
+    if (!options) return;
+    const title = field === "bikeId" ? "使用バイク" : ENTRY_CHOICE_META[field].title;
+    openDynamicSheet("entry-choice", title, `
+      <div class="entry-option-list" data-entry-choice-sheet="${escapeHtml(field)}">
+        ${options.map(([value, label, sub]) => {
+          const selected = entryState[field] === value;
+          return `<button class="settings-row js-entry-option ${selected ? "selected" : ""}" data-entry-field="${escapeHtml(field)}" data-entry-value="${escapeHtml(value)}" type="button"><i data-lucide="${selected ? "check" : "chevron-right"}"></i><div><h3>${escapeHtml(label)}</h3><p>${escapeHtml(sub || "")}</p></div></button>`;
+        }).join("")}
+      </div>
+    `, "simple-info-sheet");
+  };
+
+  const selectEntryOption = (button) => {
+    const field = button.dataset.entryField;
+    const value = button.dataset.entryValue;
+    if (!field || value === undefined) return;
+    entryState[field] = value;
+    if (field === "bikeId") preferredBikeId = value;
+    closeAllSheets();
+    updateEntryChoiceDisplays();
+    updateEntrySummary();
+  };
+
+  const openPreferredBikeSheet = () => openDynamicSheet("preferred-bike", "よく使うバイク", `
+    <div class="bike-list-sheet preferred-bike-sheet">
+      ${orderedBikeEntries().map(([key, bike]) => `
+        <button class="settings-row preferred-bike-option js-preferred-bike-option ${key === preferredBikeId ? "selected" : ""}" data-bike-id="${key}" type="button">
+          <i data-lucide="bike"></i>
+          <div><h3>${bike.name}</h3><p>ライド登録時の初期選択に使います</p></div>
+          <span class="preferred-bike-check" aria-hidden="true"><i data-lucide="${key === preferredBikeId ? "check" : "chevron-right"}"></i></span>
+        </button>
+      `).join("")}
+      <button class="primary-action js-save-preferred-bike" type="button">保存する</button>
+    </div>
+  `, "bike-list-sheet");
+
+  const selectPreferredBike = (bikeId) => {
+    preferredBikeId = bikeId;
+    phone.querySelectorAll(".js-preferred-bike-option").forEach((button) => {
+      const selected = button.dataset.bikeId === preferredBikeId;
+      button.classList.toggle("selected", selected);
+      const iconSlot = button.querySelector(".preferred-bike-check");
+      if (iconSlot) iconSlot.innerHTML = `<i data-lucide="${selected ? "check" : "chevron-right"}"></i>`;
+    });
+    window.lucide?.createIcons();
+  };
+
+  const savePreferredBike = () => {
+    localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId || "new-road");
+    updateEntryBikeChoice();
+    closeAllSheets();
+    showToast("よく使うバイクを保存しました");
+  };
+
+  const openMyBikeMenu = () => openDynamicSheet("my-bike-menu", "GARAGE操作", `
+    <div class="sheet-actions action-stack">
+      <button class="settings-row js-reorder-bikes" type="button"><i data-lucide="arrow-up-down"></i><div><h3>並び替え</h3><p>ホームの表示順を変更します</p></div><i data-lucide="chevron-right"></i></button>
+      <button class="settings-row js-add-bike" type="button"><i data-lucide="plus-circle"></i><div><h3>バイクを追加</h3><p>新しいバイクを登録します</p></div><i data-lucide="chevron-right"></i></button>
+    </div>
+  `, "action-menu-sheet");
+
+  const reorderListHtml = () => `
+    <div class="bike-list-sheet reorder-list">
+      ${orderedBikeEntries().map(([key, bike], index, entries) => `
+        <article class="settings-row reorder-item" data-bike-id="${key}">
+          <button class="reorder-handle js-reorder-handle" type="button" aria-label="${bike.name}を並び替え"><i data-lucide="grip-vertical"></i></button>
+          <div><h3>${bike.name}</h3><p data-order-label>${index + 1}番目</p></div>
+        </article>
+      `).join("")}
+      <button class="primary-action js-close-sheet" type="button">完了</button>
+    </div>
+  `;
+
+  const openReorderBikes = () => openDynamicSheet("reorder-bikes", "所有バイクの並び替え", reorderListHtml(), "bike-list-sheet");
+
+  const updateReorderLabels = (list) => {
+    list.querySelectorAll("[data-order-label]").forEach((label, index) => {
+      label.textContent = `${index + 1}番目`;
+    });
+  };
+
+  const getReorderOrder = (list) => [...list.querySelectorAll(".reorder-item")]
+      .map((item) => item.dataset.bikeId)
+      .filter((key) => bikes[key]);
+
+  const commitReorderList = (list) => {
+    const nextOrder = getReorderOrder(list);
+    if (!nextOrder.length || nextOrder.join("|") === bikeOrder.join("|")) return false;
+    bikeOrder = nextOrder;
+    updateReorderLabels(list);
+    refreshBikeCards();
+    saveAppData();
+    return true;
+  };
+
+  const getReorderDropTarget = (list, y) => {
+    const doneButton = list.querySelector(".js-close-sheet");
+    const target = [...list.querySelectorAll(".reorder-item:not(.dragging)")].find((item) => {
+      const rect = item.getBoundingClientRect();
+      return y < rect.top + rect.height / 2;
+    });
+    return target || doneButton;
+  };
+
+  const placeReorderPlaceholder = (list, placeholder, nextSibling) => {
+    if (!nextSibling || placeholder.nextElementSibling === nextSibling) return false;
+    list.insertBefore(placeholder, nextSibling);
+    return true;
+  };
+
+  const moveDraggedBike = (event) => {
+    if (!reorderDrag || event.pointerId !== reorderDrag.pointerId) return;
+    const { row, list, placeholder, ghost } = reorderDrag;
+    const targetTop = event.clientY - reorderDrag.grabOffsetY;
+    const clampedTop = Math.min(reorderDrag.maxTop, Math.max(reorderDrag.minTop, targetTop));
+    ghost.style.transform = `translate3d(0, ${clampedTop - reorderDrag.initialTop}px, 0)`;
+    const sortY = Math.min(reorderDrag.maxY, Math.max(reorderDrag.minY, event.clientY));
+    const siblings = [...list.querySelectorAll(".reorder-item:not(.dragging)")];
+    const nextSibling = getReorderDropTarget(list, sortY);
+    if (placeholder.nextElementSibling !== nextSibling) {
+      const beforeRects = new Map(siblings.map((item) => [item, item.getBoundingClientRect()]));
+      reorderDrag.moved = placeReorderPlaceholder(list, placeholder, nextSibling) || reorderDrag.moved;
+      [...list.querySelectorAll(".reorder-item:not(.dragging)")].forEach((item) => {
+        const before = beforeRects.get(item);
+        const after = item.getBoundingClientRect();
+        if (!before) return;
+        const dy = before.top - after.top;
+        if (!dy) return;
+        item.style.transition = "none";
+        item.style.transform = `translateY(${dy}px)`;
+        requestAnimationFrame(() => {
+          item.style.transition = "";
+          item.style.transform = "";
+        });
+      });
+    }
+  };
+
+  const finishReorderDrag = (event) => {
+    if (!reorderDrag || event.pointerId !== reorderDrag.pointerId) return;
+    const { row, list, moved, placeholder, ghost } = reorderDrag;
+    const finalY = Math.min(reorderDrag.maxY, Math.max(reorderDrag.minY, event.clientY));
+    const finalTarget = getReorderDropTarget(list, finalY);
+    const finalizedMove = placeReorderPlaceholder(list, placeholder, finalTarget);
+    ghost.remove();
+    list.insertBefore(row, placeholder);
+    placeholder.remove();
+    row.classList.remove("dragging");
+    row.style.cssText = reorderDrag.originalStyle || "";
+    list.classList.remove("is-dragging");
+    reorderDrag = null;
+    updateReorderLabels(list);
+    if (moved || finalizedMove || getReorderOrder(list).join("|") !== bikeOrder.join("|")) {
+      list.dataset.reorderChanged = "true";
+    }
+  };
+
+  const moveBikeOrder = (bikeId, direction) => {
+    const index = bikeOrder.indexOf(bikeId);
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= bikeOrder.length) return;
+    [bikeOrder[index], bikeOrder[nextIndex]] = [bikeOrder[nextIndex], bikeOrder[index]];
+    refreshBikeCards();
+    openReorderBikes();
+    showToast("並び順を更新しました");
+  };
+
+  navButtons.forEach((button) => button.addEventListener("click", () => {
+    if (button.dataset.target === "costs") setCostView("all");
+    setActiveScreen(button.dataset.target);
+  }));
+
+  phone.addEventListener("click", (event) => {
+    const actionMenuItem = event.target.closest("[data-action-menu-index]");
+    if (actionMenuItem) {
+      const handler = actionMenuHandlers[Number(actionMenuItem.dataset.actionMenuIndex)];
+      if (handler) handler();
+      return;
+    }
+    if (event.target.closest(".js-confirm-danger-action")) {
+      const handler = pendingDangerConfirm;
+      pendingDangerConfirm = null;
+      if (handler) handler();
+      return;
+    }
+    if (event.target.closest(".priority-alert-bar")) return scrollToPriorityAlertBike(event.target.closest(".priority-alert-bar"));
+    if (event.target.closest(".js-my-bike-menu")) return openMyBikeMenu();
+    if (event.target.closest(".js-add-bike")) return openBikeForm("add", "");
+    if (event.target.closest(".js-reorder-bikes")) return openReorderBikes();
+    if (event.target.closest(".js-bike-order-up")) return moveBikeOrder(event.target.closest(".js-bike-order-up").dataset.bikeId, -1);
+    if (event.target.closest(".js-bike-order-down")) return moveBikeOrder(event.target.closest(".js-bike-order-down").dataset.bikeId, 1);
+    if (event.target.closest(".js-edit-bike")) return openBikeInfoEditSheet(currentBikeId);
+    if (event.target.closest(".js-bike-actions")) return openBikeActionMenu();
+    if (event.target.closest(".js-maintenance-record")) return openMaintenanceRecordSheet();
+    if (event.target.closest(".js-maintenance-help")) return openSimpleInfoSheet("maintenanceHelp");
+    if (event.target.closest(".js-cost-info")) return openSimpleInfoSheet("costInfo");
+    if (event.target.closest(".js-cost-add")) return openCostRecordSheet();
+    if (event.target.closest(".js-save-cost")) return saveCostRecord();
+    if (event.target.closest(".js-cost-edit")) { const id = event.target.closest(".js-cost-edit").dataset.costId; closeAllSheets(); return openCostRecordSheet(id); }
+    if (event.target.closest(".js-cost-duplicate")) { const id = event.target.closest(".js-cost-duplicate").dataset.costId; closeAllSheets(); return openCostRecordSheet(id, true); }
+    if (event.target.closest(".js-cost-delete-confirm")) return confirmDeleteCost(event.target.closest(".js-cost-delete-confirm").dataset.costId);
+    if (event.target.closest(".js-cost-delete")) return deleteCostRecord(event.target.closest(".js-cost-delete").dataset.costId);
+    if (event.target.closest(".js-cost-menu")) return openCostMenuSheet(event.target.closest(".js-cost-menu").dataset.costId);
+    if (event.target.closest(".js-cost-detail")) return openCostDetailSheet(event.target.closest(".js-cost-detail").dataset.costId);
+    if (event.target.closest(".js-save-bike")) return saveBike();
+    if (event.target.closest(".js-set-main-bike")) return setMainBike(currentBikeId);
+    if (event.target.closest(".js-confirm-delete")) return openDeleteConfirm();
+    if (event.target.closest(".js-delete-bike")) return deleteBike(currentBikeId);
+    if (event.target.closest(".js-open-cycles")) return openMaintenanceCycleSheet();
+    if (event.target.closest(".js-save-cycles")) return saveMaintenanceCycles();
+    if (event.target.closest(".js-save-maintenance")) return addMaintenanceRecord();
+    if (event.target.closest(".js-save-units")) return persistUnitSettings();
+    if (event.target.closest(".js-export-backup")) return exportBackup();
+    if (event.target.closest(".js-import-backup")) return phone.querySelector(".js-backup-file")?.click();
+    if (event.target.closest(".js-reset-data")) {
+      if (!confirm("すべてのデータを削除します。この操作は元に戻せません。よろしいですか？")) return;
+      resetAppData();
+      closeAllSheets();
+      return showToast("データを初期化しました");
+    }
+    if (event.target.closest(".js-save-bike-info")) return saveBikeInfo();
+    if (event.target.closest(".js-component-detail")) return openComponentSheet(event.target.closest(".js-component-detail").dataset.componentId);
+    if (event.target.closest(".js-component-check")) return openComponentCheckSheet(event.target.closest(".js-component-check").dataset.componentId);
+    if (event.target.closest(".js-component-service")) return markComponentNeedsService(event.target.closest(".js-component-service").dataset.componentId);
+    if (event.target.closest(".js-component-replace")) return replaceComponent(event.target.closest(".js-component-replace").dataset.componentId);
+    if (event.target.closest(".js-component-snooze")) return openComponentSnoozeSheet(event.target.closest(".js-component-snooze").dataset.componentId);
+    if (event.target.closest(".js-component-edit")) return openComponentEditSheet(event.target.closest(".js-component-edit").dataset.componentId);
+    if (event.target.closest(".js-component-ok")) {
+      const sheet = event.target.closest("[data-component-id]");
+      return markComponentOk(sheet?.dataset.componentId, sheet?.querySelector("[name='memo']")?.value.trim());
+    }
+    if (event.target.closest(".js-component-needs-service")) {
+      const sheet = event.target.closest("[data-component-id]");
+      return markComponentNeedsService(sheet?.dataset.componentId, sheet?.querySelector("[name='memo']")?.value.trim());
+    }
+    if (event.target.closest(".js-component-note")) {
+      const sheet = event.target.closest("[data-component-id]");
+      const component = findComponent(sheet?.dataset.componentId);
+      if (component) updateComponent(component.id, { memo: sheet?.querySelector("[name='memo']")?.value.trim() || component.memo });
+      closeAllSheets();
+      return showToast("メモを保存しました");
+    }
+    if (event.target.closest(".js-component-snooze-option")) return snoozeComponent(event.target.closest(".js-component-snooze-option"));
+    if (event.target.closest(".js-component-save-edit")) return saveComponentEdit();
+    if (event.target.closest(".js-preferred-bike-option")) return selectPreferredBike(event.target.closest(".js-preferred-bike-option").dataset.bikeId);
+    if (event.target.closest(".js-save-preferred-bike")) return savePreferredBike();
+    if (event.target.closest(".js-entry-choice")) return openEntryChoiceSheet(event.target.closest(".js-entry-choice").dataset.entryChoice);
+    if (event.target.closest(".js-entry-option")) return selectEntryOption(event.target.closest(".js-entry-option"));
+    if (event.target.closest('[data-screen="entry"] .condition')) {
+      event.target.closest(".condition").classList.toggle("active");
+      updateEntrySummary();
+      return;
+    }
+    if (event.target.closest(".js-save-ride")) return saveRideEntry();
+    if (event.target.closest(".js-maintenance-ok-direct")) return markMaintenanceCheckedOk(event.target.closest(".js-maintenance-ok-direct").dataset.itemId);
+    if (event.target.closest(".js-maintenance-record-item")) return openMaintenanceRecordSheet(event.target.closest(".js-maintenance-record-item").dataset.itemId);
+    if (event.target.closest(".js-maintenance-unsnooze")) return unsnoozeMaintenanceItem(event.target.closest(".js-maintenance-unsnooze").dataset.itemId);
+    if (event.target.closest(".js-maintenance-detail")) return openMaintenanceCheckSheet(event.target.closest(".js-maintenance-detail").dataset.itemId);
+    if (event.target.closest(".js-maintenance-check")) return openMaintenanceCheckSheet(event.target.closest(".js-maintenance-check").dataset.itemId);
+    if (event.target.closest(".js-maintenance-snooze")) return openSnoozeSheet(event.target.closest(".js-maintenance-snooze").dataset.itemId);
+    if (event.target.closest(".js-maintenance-service")) return markMaintenanceNeedsService(event.target.closest(".js-maintenance-service").dataset.itemId, "整備が必要として保存");
+    if (event.target.closest(".js-maintenance-complete")) return completeMaintenanceItem(event.target.closest(".js-maintenance-complete").dataset.itemId);
+    if (event.target.closest(".js-home-check")) return setActiveScreen("maintenance");
+    if (event.target.closest(".js-home-snooze")) {
+      const item = findMaintenanceItem(event.target.closest(".js-home-snooze").dataset.itemId);
+      if (item) {
+        item.status = "snoozed";
+        item.snoozedUntil = todayISO(7);
+        item.snoozedUntilKm = null;
+        item.note = item.note || "ホームからあとで確認";
+        saveMaintenanceState();
+        renderMaintenance();
+        renderHomeDashboard();
+      }
+      return showToast("あとで確認にしました");
+    }
+    if (event.target.closest(".js-maintenance-ok")) {
+      const sheet = event.target.closest("[data-item-id]");
+      return markMaintenanceCheckedOk(sheet?.dataset.itemId, sheet?.querySelector("[name='note']")?.value.trim());
+    }
+    if (event.target.closest(".js-maintenance-needs-service")) {
+      const sheet = event.target.closest("[data-item-id]");
+      return markMaintenanceNeedsService(sheet?.dataset.itemId, sheet?.querySelector("[name='note']")?.value.trim());
+    }
+    if (event.target.closest(".js-maintenance-note")) {
+      const sheet = event.target.closest("[data-item-id]");
+      const item = findMaintenanceItem(sheet?.dataset.itemId);
+      if (item) {
+        item.note = sheet?.querySelector("[name='note']")?.value.trim() || item.note;
+        saveMaintenanceState();
+        renderMaintenance();
+      }
+      closeAllSheets();
+      return showToast("メモを保存しました");
+    }
+    if (event.target.closest(".js-maintenance-snooze-option")) return snoozeMaintenanceItem(event.target.closest(".js-maintenance-snooze-option"));
+    if (event.target.closest(".js-maintenance-snooze-custom")) return openCustomSnoozeSheet(event.target.closest("[data-item-id]")?.dataset.itemId);
+    if (event.target.closest(".js-maintenance-snooze-custom-save")) return saveCustomSnooze();
+    const maintenanceCard = event.target.closest(".maintenance-card");
+    if (maintenanceCard && !event.target.closest("button, a, input, select, textarea")) return openMaintenanceCheckSheet(maintenanceCard.dataset.itemId);
+    if (event.target.closest(".js-edit-listed-bike")) return openBikeForm("edit", event.target.closest(".js-edit-listed-bike").dataset.bikeId);
+    if (event.target.closest(".js-pick-main-bike")) return setMainBike(event.target.closest(".js-pick-main-bike").dataset.bikeId, "メインバイクを更新しました");
+    if (event.target.closest(".js-simple-save")) { const msg = event.target.closest(".js-simple-save").dataset.message; closeAllSheets(); return showToast(msg); }
+    if (event.target.closest(".js-choice-save")) {
+      const button = event.target.closest(".js-choice-save");
+      const choice = button.closest(".bottom-sheet")?.querySelector("[data-choice]");
+      if (choice?.dataset.choice === "theme") {
+        applyTheme(choice.querySelector(".filter-chip.active")?.dataset.value || "ダーク");
+      }
+      closeAllSheets();
+      return showToast(button.dataset.message);
+    }
+
+    const setting = event.target.closest("[data-setting]");
+    if (setting && !event.target.closest(".toggle-switch")) {
+      const type = setting.dataset.setting;
+      if (type === "integration") return openSimpleInfoSheet("integration");
+      if (type === "bike-list") return openBikeList();
+      if (type === "main-bike") return openMainBikePicker();
+      if (type === "cycles") return openMaintenanceCycleSheet();
+      if (type === "preferred-bike") return openPreferredBikeSheet();
+      if (type === "units") return openUnitSettingsSheet();
+      if (type === "backup") return openBackupSheet();
+      if (type === "theme") return choiceSheet("theme", "表示テーマ", "theme", ["ダーク", "ライト", "システム"], "表示テーマを更新しました");
+      if (type === "notify-time") return openDynamicSheet("notify-time", "通知時間", `<div class="form-grid"><label class="form-field"><span>通知時間</span><input type="time" value="20:00"></label><button class="primary-action js-simple-save" data-message="通知時間を更新しました" type="button">保存する</button></div>`, "simple-info-sheet");
+      return openSimpleInfoSheet(type);
+    }
+
+    if (event.target.closest(".toggle-switch")) {
+      const toggle = event.target.closest(".toggle-switch");
+      const row = toggle.closest("[data-setting]");
+      if (row?.dataset.setting === "integration") return openSimpleInfoSheet("integration");
+      toggle.classList.toggle("active");
+      toggle.setAttribute("aria-checked", toggle.classList.contains("active") ? "true" : "false");
+      return showToast("設定を更新しました");
+    }
+
+    if (event.target.closest(".js-notification-trigger")) return openSheet("notifications");
+    if (event.target.closest(".js-ride-filter-trigger")) return openSheet("ride-filter");
+    const closeButton = event.target.closest(".js-close-sheet");
+    if (closeButton) {
+      const reorderList = closeButton.closest(".reorder-list");
+      const changed = reorderList ? commitReorderList(reorderList) : false;
+      closeAllSheets();
+      if (changed) showToast("並び順を更新しました");
+      return;
+    }
+    if (event.target.closest(".js-close-sheet") || event.target.classList.contains("modal-backdrop")) return closeAllSheets();
+    if (event.target.closest(".js-mark-read")) {
+      phone.querySelectorAll(".notification-card.unread").forEach((card) => card.classList.remove("unread"));
+      phone.querySelector(".js-notification-trigger")?.classList.remove("has-unread");
+      notificationQueue = notificationQueue.map((notice) => ({ ...notice, unread: false }));
+      saveMaintenanceState();
+      return showToast("通知をすべて既読にしました");
+    }
+    const notificationCard = event.target.closest(".notification-card");
+    if (notificationCard) {
+      notificationCard.classList.remove("unread");
+      notificationQueue = notificationQueue.map((notice) => notice.id === notificationCard.dataset.notificationId ? { ...notice, unread: false } : notice);
+      saveMaintenanceState();
+      if (!phone.querySelector(".notification-card.unread")) phone.querySelector(".js-notification-trigger")?.classList.remove("has-unread");
+      return setActiveScreen(notificationCard.dataset.target);
+    }
+    const filterChip = event.target.closest(".filter-chip");
+    if (filterChip) {
+      const group = filterChip.closest(".filter-chip-group");
+      group.querySelectorAll(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip === filterChip));
+      return;
+    }
+    if (event.target.closest(".js-filter-apply")) { applyRideViewFilters(true); return closeAllSheets(); }
+    if (event.target.closest(".js-filter-reset")) { resetRideViewFilters(); closeAllSheets(); return showToast("フィルターをリセットしました"); }
+    const activeRideChip = event.target.closest("[data-clear-filter]");
+    if (activeRideChip) {
+      const key = activeRideChip.dataset.clearFilter;
+      if (key === "query") {
+        const search = phone.querySelector(".js-ride-search");
+        if (search) search.value = "";
+      } else {
+        const defaultValue = key === "sort" ? "newest" : "all";
+        phone.querySelectorAll(`[data-filter-group="${key}"] .filter-chip`).forEach((chip) => chip.classList.toggle("active", chip.dataset.value === defaultValue));
+      }
+      renderRideList();
+      return;
+    }
+    const rideCard = event.target.closest(".ride-card");
+    if (rideCard) return openRideDetailSheet(rideCard.dataset.rideId);
+    const rideDetail = event.target.closest(".ride-detail-sheet");
+    if (event.target.closest(".js-ride-edit")) { closeAllSheets(); return openRideEntry(rideDetail?.dataset.rideId); }
+    const rideMenu = event.target.closest(".js-ride-menu");
+    if (rideMenu) {
+      const rideId = rideMenu.dataset.rideId || rideDetail?.dataset.rideId;
+      const ride = collectRideData().map(normalizeRide).find((item) => item.id === rideId);
+      return openActionMenu([
+        { label: "複製", description: ride?.title || "このライド", icon: "copy", onSelect: () => duplicateRide(rideId) },
+        { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, onSelect: () => confirmDangerAction("ライドを削除", `${ride?.title || "このライド"} を削除します。この操作は元に戻せません。`, "削除する", () => deleteRide(rideId)) },
+      ], "ライドの操作");
+    }
+    if (event.target.closest(".js-ride-duplicate")) return duplicateRide(rideDetail?.dataset.rideId);
+    if (event.target.closest(".js-ride-delete-confirm")) {
+      const rideId = rideDetail?.dataset.rideId;
+      const ride = collectRideData().find((item) => item.id === rideId);
+      return confirmDangerAction("ライドを削除", `${ride?.title || "このライド"} を削除します。この操作は元に戻せません。`, "削除する", () => deleteRide(rideId));
+    }
+    const rideDelete = event.target.closest(".js-ride-delete");
+    if (rideDelete) return deleteRide(rideDelete.dataset.rideId);
+
+    const costFilter = event.target.closest("[data-cost-filter]");
+    if (costFilter) return setCostView(costFilter.dataset.costFilter);
+    const costMode = event.target.closest("[data-cost-mode]");
+    if (costMode) {
+      costViewMode = costMode.dataset.costMode || "yearly";
+      return setCostView(costViewFilter);
+    }
+    const costYear = event.target.closest("[data-cost-year]");
+    if (costYear) {
+      costViewYear += Number(costYear.dataset.costYear || 0);
+      return setCostView(costViewFilter);
+    }
+    const historyFilter = event.target.closest("[data-history-filter]");
+    if (historyFilter) {
+      detailHistoryFilter = historyFilter.dataset.historyFilter || "all";
+      return renderDetailHistory(currentBikeId);
+    }
+    const historyCard = event.target.closest("[data-history-id]");
+    if (historyCard) return openDetailHistorySheet(historyCard.dataset.historyId);
+    const historyRide = event.target.closest(".js-history-open-ride");
+    if (historyRide) {
+      closeAllSheets();
+      return openRideDetailSheet(historyRide.dataset.rideId);
+    }
+    const historyPart = event.target.closest(".js-history-open-part");
+    if (historyPart) {
+      closeAllSheets();
+      return openPartDetailSheet(historyPart.dataset.partId);
+    }
+    const saleStatus = event.target.closest("[data-sale-status]");
+    if (saleStatus) {
+      const nextStatus = saleStatus.dataset.saleStatus;
+      if (nextStatus === "sold") return openSoldSheet();
+      const sale = saleDataForBike(currentBikeId);
+      sale.status = nextStatus || "not_considered";
+      if (bikes[currentBikeId]?.status === "sold") {
+        bikes[currentBikeId].status = sale.previousBikeStatus?.status || "";
+        bikes[currentBikeId].statusClass = sale.previousBikeStatus?.statusClass || "muted";
+      }
+      saveSaleData(currentBikeId, { refreshHome: true });
+      renderSaleTab(currentBikeId);
+      return showToast("売却準備ステータスを更新しました");
+    }
+    const saleCheck = event.target.closest("[data-sale-check]");
+    if (saleCheck) {
+      const sale = saleDataForBike(currentBikeId);
+      const key = saleCheck.dataset.saleCheck;
+      sale.checklist[key] = !sale.checklist[key];
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    const saleAccessory = event.target.closest("[data-sale-accessory]");
+    if (saleAccessory) {
+      const sale = saleDataForBike(currentBikeId);
+      const key = saleAccessory.dataset.saleAccessory;
+      sale.accessories[key] = !sale.accessories[key];
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    const saleCustomAccessory = event.target.closest("[data-sale-custom-accessory]");
+    if (saleCustomAccessory) {
+      const deleteTarget = event.target.closest("[data-sale-delete-accessory]");
+      const sale = saleDataForBike(currentBikeId);
+      const id = saleCustomAccessory.dataset.saleCustomAccessory;
+      if (deleteTarget) sale.customAccessories = sale.customAccessories.filter((item) => item.id !== id);
+      else {
+        const item = sale.customAccessories.find((entry) => entry.id === id);
+        if (item) item.checked = item.checked === false;
+      }
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    if (event.target.closest(".js-sale-add-accessory")) {
+      const input = phone.querySelector(".js-sale-accessory-label");
+      const label = input?.value.trim();
+      if (!label) return;
+      const sale = saleDataForBike(currentBikeId);
+      sale.customAccessories.push({ id: `acc-${Date.now()}`, label, checked: true });
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    if (event.target.closest(".js-sale-add-issue")) {
+      const text = phone.querySelector(".js-sale-issue-text")?.value.trim();
+      const severity = phone.querySelector(".js-sale-issue-severity")?.value || "note";
+      if (!text) return;
+      const sale = saleDataForBike(currentBikeId);
+      sale.issues.push({ id: `issue-${Date.now()}`, severity, text });
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    const saleDeleteIssue = event.target.closest("[data-sale-delete-issue]");
+    if (saleDeleteIssue) {
+      const sale = saleDataForBike(currentBikeId);
+      sale.issues = sale.issues.filter((item) => item.id !== saleDeleteIssue.dataset.saleDeleteIssue);
+      saveSaleData();
+      renderSaleTab(currentBikeId);
+      return;
+    }
+    if (event.target.closest(".js-sale-open-sold")) return openSoldSheet();
+    if (event.target.closest(".js-sale-save-sold")) {
+      const sheet = event.target.closest(".bottom-sheet");
+      const data = Object.fromEntries([...sheet.querySelectorAll("input, textarea")].map((field) => [field.name, field.value.trim()]));
+      const sale = saleDataForBike(currentBikeId);
+      if (bikes[currentBikeId]?.status !== "sold") {
+        sale.previousBikeStatus = {
+          status: bikes[currentBikeId]?.status || "",
+          statusClass: bikes[currentBikeId]?.statusClass || "muted",
+        };
+      }
+      sale.status = "sold";
+      sale.sold = { priceJPY: data.priceJPY || "", date: data.date || todayISO(), memo: data.memo || "" };
+      if (bikes[currentBikeId]) {
+        bikes[currentBikeId].status = "sold";
+        bikes[currentBikeId].statusClass = "muted";
+      }
+      saveSaleData(currentBikeId, { refreshHome: true });
+      closeAllSheets();
+      renderSaleTab(currentBikeId);
+      return showToast("売却済みとして記録しました");
+    }
+    if (event.target.closest(".js-sale-copy-listing")) {
+      const text = saleListingText(currentBikeId);
+      navigator.clipboard?.writeText(text).then(() => showToast("出品文をコピーしました")).catch(() => showToast("コピーできませんでした"));
+      return;
+    }
+    const detailTabLink = event.target.closest(".js-detail-tab-link");
+    if (detailTabLink) return setDetailTab(detailTabLink.dataset.detailTabTarget);
+    const detailTab = event.target.closest("[data-detail-tab]");
+    if (detailTab) return setDetailTab(detailTab.dataset.detailTab);
+    if (event.target.closest(".js-parts-manage")) return openDynamicSheet("parts-manage", "\u30d1\u30fc\u30c4\u7ba1\u7406", `
+      <div class="sheet-actions action-stack">
+        <button class="settings-row js-part-add" type="button"><i data-lucide="plus-circle"></i><div><h3>\u30d1\u30fc\u30c4\u3092\u8ffd\u52a0</h3><p>\u3053\u306e\u30d0\u30a4\u30af\u306b\u65b0\u3057\u3044\u30d1\u30fc\u30c4\u3092\u767b\u9332\u3057\u307e\u3059</p></div><i data-lucide="chevron-right"></i></button>
+        <button class="settings-row js-parts-edit-toggle" type="button"><i data-lucide="grip-vertical"></i><div><h3>${partsEditMode ? "\u7de8\u96c6\u30e2\u30fc\u30c9\u3092\u7d42\u4e86" : "\u4e26\u3073\u66ff\u3048\u7de8\u96c6"}</h3><p>\u7de8\u96c6\u30e2\u30fc\u30c9\u3067\u30cf\u30f3\u30c9\u30eb\u3092\u8868\u793a\u3057\u307e\u3059</p></div><i data-lucide="chevron-right"></i></button>
+      </div>
+    `, "action-menu-sheet");
+    const partView = event.target.closest("[data-part-view]");
+    if (partView) {
+      partViewMode = partView.dataset.partView || "status";
+      saveDetailParts();
+      return renderPartsTab(currentBikeId);
+    }
+    if (event.target.closest(".js-parts-edit-toggle")) {
+      partsEditMode = !partsEditMode;
+      closeAllSheets();
+      return renderPartsTab(currentBikeId);
+    }
+    if (event.target.closest(".js-part-add")) { closeAllSheets(); return openPartEditSheet(""); }
+    const partEdit = event.target.closest(".js-part-edit");
+    if (partEdit) { closeAllSheets(); return openPartEditSheet(partEdit.dataset.partId); }
+    const partMenu = event.target.closest(".js-part-menu");
+    if (partMenu) {
+      const partId = partMenu.dataset.partId;
+      const part = findDetailPart(partId);
+      return openActionMenu([
+        { label: "整備記録", description: part?.name || "このパーツ", icon: "wrench", onSelect: () => { closeSheet(); openPartMaintenanceRecord(partId); } },
+        { label: "非表示", description: "一覧から隠します", icon: "eye-off", onSelect: () => hidePart(partId) },
+        { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, onSelect: () => confirmDeletePart(partId) },
+      ], "パーツの操作");
+    }
+    const savePart = event.target.closest(".js-save-part-edit");
+    if (savePart) return savePartEdit();
+    const partReplace = event.target.closest(".js-part-replace");
+    if (partReplace) { closeAllSheets(); return openPartReplacementSheet(partReplace.dataset.partId); }
+    if (event.target.closest(".js-save-part-replace")) return savePartReplacement();
+    const partMaintenance = event.target.closest(".js-part-maintenance-record");
+    if (partMaintenance) { closeAllSheets(); return openPartMaintenanceRecord(partMaintenance.dataset.partId); }
+    const partHide = event.target.closest(".js-part-hide");
+    if (partHide) return hidePart(partHide.dataset.partId);
+    const partDeleteConfirm = event.target.closest(".js-part-delete-confirm");
+    if (partDeleteConfirm) return confirmDeletePart(partDeleteConfirm.dataset.partId);
+    const deletePartButton = event.target.closest(".js-delete-part");
+    if (deletePartButton) return deletePart(deletePartButton.dataset.partId);
+    const partMove = event.target.closest(".js-part-move");
+    if (partMove) return movePart(partMove.dataset.partId, Number(partMove.dataset.direction || -1));
+    const partDetail = event.target.closest(".js-part-detail");
+    if (partDetail) return openPartDetailSheet(partDetail.dataset.partId);
+    const target = event.target.closest(".nav-target");
+    if (!target) return;
+    if (target.dataset.bike) setDetailBike(target.dataset.bike);
+    if (target.dataset.target === "costs") setCostView(target.dataset.costBike || "all");
+    if (target.dataset.target === "entry") return openRideEntry(null);
+    setActiveScreen(target.dataset.target);
+  });
+
+  phone.addEventListener("change", (event) => {
+    const input = event.target.closest(".js-backup-file");
+    if (!input) return;
+    importBackup(input.files?.[0]);
+    input.value = "";
+  });
+
+  phone.addEventListener("input", (event) => {
+    if (event.target.closest(".js-ride-search")) renderRideList();
+    if (event.target.closest('[data-screen="entry"] input, [data-screen="entry"] textarea')) updateEntrySummary();
+    const saleField = event.target.closest("[data-sale-field]");
+    if (saleField) {
+      const sale = saleDataForBike(currentBikeId);
+      sale[saleField.dataset.saleField] = saleField.value;
+      saveSaleData();
+      refreshSalePreview();
+    }
+  });
+
+  phone.addEventListener("pointerdown", (event) => {
+    const detailScreen = event.target.closest('[data-screen="detail"].active');
+    const isInteractive = event.target.closest("button, a, input, select, textarea, .bottom-sheet, .modal-backdrop");
+    if (detailScreen && !isInteractive) {
+      const currentTab = phone.querySelector(".detail-tabs .active")?.dataset.detailTab || "overview";
+      detailSwipe = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startIndex: Math.max(0, DETAIL_TAB_ORDER.indexOf(currentTab)) };
+    }
+    const handle = event.target.closest(".js-reorder-handle");
+    if (!handle) return;
+    const row = handle.closest(".reorder-item");
+    const list = handle.closest(".reorder-list");
+    if (!row || !list) return;
+    event.preventDefault();
+    handle.setPointerCapture?.(event.pointerId);
+    const rowRect = row.getBoundingClientRect();
+    const listRect = list.getBoundingClientRect();
+    const doneButton = list.querySelector(".js-close-sheet");
+    const doneRect = doneButton?.getBoundingClientRect();
+    const maxBottom = doneRect ? Math.min(doneRect.top - 8, listRect.bottom) : listRect.bottom;
+    const ghost = row.cloneNode(true);
+    ghost.classList.add("reorder-drag-ghost");
+    Object.assign(ghost.style, {
+      position: "fixed",
+      left: `${rowRect.left}px`,
+      top: `${rowRect.top}px`,
+      width: `${rowRect.width}px`,
+      height: `${rowRect.height}px`,
+      zIndex: "2000",
+      pointerEvents: "none",
+      transition: "none",
+      transform: "translate3d(0, 0, 0)",
+      willChange: "transform",
+    });
+    document.body.appendChild(ghost);
+    const placeholder = document.createElement("article");
+    placeholder.className = "reorder-placeholder";
+    placeholder.style.height = `${rowRect.height}px`;
+    list.insertBefore(placeholder, row);
+    row.classList.add("dragging");
+    list.classList.add("is-dragging");
+    const originalStyle = row.getAttribute("style") || "";
+    Object.assign(row.style, {
+      display: "none",
+    });
+    reorderDrag = {
+      pointerId: event.pointerId,
+      row,
+      list,
+      placeholder,
+      ghost,
+      moved: false,
+      originalStyle,
+      initialTop: rowRect.top,
+      grabOffsetY: event.clientY - rowRect.top,
+      minTop: listRect.top,
+      maxTop: Math.max(listRect.top, maxBottom - rowRect.height),
+      minY: listRect.top,
+      maxY: maxBottom,
+    };
+  });
+  phone.addEventListener("pointermove", (event) => {
+    updateDetailSwipePreview(event);
+    moveDraggedBike(event);
+  });
+  phone.addEventListener("pointerup", (event) => {
+    if (detailSwipe?.pointerId === event.pointerId) {
+      const dx = event.clientX - detailSwipe.x;
+      const dy = event.clientY - detailSwipe.y;
+      const tabs = phone.querySelector(".detail-tabs");
+      const width = Math.max(1, tabs?.getBoundingClientRect().width || phone.clientWidth || 1);
+      if (Math.abs(dx) >= width * 0.32 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        shiftDetailTab(dx < 0 ? 1 : -1);
+      } else {
+        resetDetailSwipePreview();
+      }
+      detailSwipe = null;
+    }
+    finishReorderDrag(event);
+  });
+  phone.addEventListener("pointercancel", (event) => {
+    if (detailSwipe?.pointerId === event.pointerId) {
+      resetDetailSwipePreview();
+      detailSwipe = null;
+    }
+    finishReorderDrag(event);
+  });
+
+  [...phone.querySelectorAll(".condition")]
+    .filter((button) => !button.closest('[data-screen="entry"]'))
+    .forEach((button) => button.addEventListener("click", () => button.classList.toggle("active")));
+  setupMaintenanceFilter();
+  window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", () => {
+    if (themeMode === "システム") applyTheme("システム");
+  });
+  loadAppData();
+  saveAppData();
+  applyTheme("ダーク");
+  updateGarageNameDisplay();
+  refreshBikeCards();
+  updateEntryBikeChoice();
+  resetRideViewFilters();
+  setCostView("all");
+  applyUnitDisplays();
+  [...phone.querySelectorAll(".screen")].forEach((screen) => screen.classList.remove("active"));
+  setActiveScreen(initialTarget, { track: false, replaceHistory: true });
+  window.lucide?.createIcons();
+}
+
+function buildStoryboard() {
+  const appShell = document.querySelector(".app-shell");
+  const prototype = document.querySelector(".phone");
+  if (!appShell || !prototype || window.innerWidth < 1120) {
+    const initialTarget = location.hash.replace("#", "") || "garage";
+    if (prototype) setupPhone(prototype, initialTarget);
+    return;
+  }
+  const storyboard = document.createElement("div");
+  storyboard.className = "storyboard six-up";
+  storyboardScreens.forEach(({ target, label }) => {
+    const panel = document.createElement("article");
+    panel.className = "story-panel";
+    const title = document.createElement("h2");
+    title.className = "story-title";
+    title.textContent = label;
+    const clone = prototype.cloneNode(true);
+    clone.classList.add("story-phone");
+    panel.append(title, clone);
+    storyboard.append(panel);
+    setupPhone(clone, target);
+  });
+  prototype.remove();
+  appShell.append(storyboard);
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  buildStoryboard();
+  window.lucide?.createIcons();
+});

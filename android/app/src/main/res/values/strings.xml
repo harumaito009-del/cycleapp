@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bike Garage</string>
+    <string name="title_activity_main">Bike Garage</string>
+    <string name="package_name">com.haruma.bikegarage</string>
+    <string name="custom_url_scheme">com.haruma.bikegarage</string>
+</resources>
