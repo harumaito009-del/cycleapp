@@ -542,6 +542,10 @@ const COSTS_STORAGE_KEY = "bikeGarageCosts";
 const NOTIFICATION_SETTINGS_KEY = "bikeGarageNotificationSettings";
 const LAST_BACKUP_KEY = "bikeGarageLastBackupAt";
 const GARAGE_NAME_KEY = "bikeGarageName";
+const THEME_STORAGE_KEY = "bikeGarageTheme";
+const STRAVA_CONNECTION_KEY = "bikeGarageStravaConnection";
+const STRAVA_SYNC_STATE_KEY = "bikeGarageStravaSyncState";
+const STRAVA_GEAR_MAP_KEY = "bikeGarageStravaGearMap";
 const DEFAULT_GARAGE_NAME = "My Garage";
 const APP_STORAGE_KEYS = [
   BIKES_STORAGE_KEY,
@@ -556,6 +560,10 @@ const APP_STORAGE_KEYS = [
   PREFERRED_BIKE_KEY,
   GARAGE_NAME_KEY,
   LAST_BACKUP_KEY,
+  THEME_STORAGE_KEY,
+  STRAVA_CONNECTION_KEY,
+  STRAVA_SYNC_STATE_KEY,
+  STRAVA_GEAR_MAP_KEY,
 ];
 const DEFAULT_UNIT_SETTINGS = {
   distance: "km",
@@ -570,6 +578,22 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   postRide: false,
   notifyTime: "20:00",
 };
+const THEME_OPTIONS = [
+  { value: "system", label: "システム設定に合わせる", summary: "システム設定に合わせる" },
+  { value: "garage-dark", label: "Garage Dark", summary: "Garage Dark" },
+  { value: "calm-white", label: "Calm White", summary: "Calm White" },
+];
+const normalizeThemeMode = (mode) => ({
+  "ダーク": "garage-dark",
+  "ライト": "calm-white",
+  "システム": "system",
+  dark: "garage-dark",
+  light: "calm-white",
+  system: "system",
+  "garage-dark": "garage-dark",
+  "calm-white": "calm-white",
+}[mode] || "garage-dark");
+const themeOptionLabel = (mode) => THEME_OPTIONS.find((option) => option.value === normalizeThemeMode(mode))?.label || "Garage Dark";
 const EXCHANGE_RATES_TO_JPY = { JPY: 1, USD: 155, EUR: 170 };
 const CURRENCY_SYMBOLS = { JPY: "¥", USD: "$", EUR: "€" };
 
@@ -674,6 +698,10 @@ function formatCostPerDistance(valueJpyPerKm, settings) {
   const distanceFactor = settings.distance === "mile" ? 1.60934 : 1;
   return `${formatCurrency(valueJpyPerKm * distanceFactor, settings, 2)} / ${settings.distance}`;
 }
+function formatCompactCostPerDistance(valueJpyPerKm, settings) {
+  const distanceFactor = settings.distance === "mile" ? 1.60934 : 1;
+  return `${formatCurrency(valueJpyPerKm * distanceFactor, settings, 2)}/${settings.distance}`;
+}
 function formatDisplayDate(baseDate, format = "YYYY/MM/DD") {
   const [year, month, day] = String(baseDate || "").replaceAll("/", "-").split("-");
   if (!year || !month || !day) return baseDate || "";
@@ -686,7 +714,7 @@ function setupPhone(phone, initialTarget = "garage") {
   const navButtons = [...phone.querySelectorAll(".nav-button")];
   let currentBikeId = "new-road";
   let toastTimer;
-  let themeMode = "ダーク";
+  let themeMode = normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
   let reorderDrag = null;
   let detailSwipe = null;
   let unitSettings = loadUnitSettings();
@@ -725,6 +753,10 @@ function setupPhone(phone, initialTarget = "garage") {
   let notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...loadStoredObject(NOTIFICATION_SETTINGS_KEY, {}) };
   let actionMenuHandlers = [];
   let pendingDangerConfirm = null;
+  let stravaConnection = loadStoredObject(STRAVA_CONNECTION_KEY, null);
+  let stravaSyncState = loadStoredObject(STRAVA_SYNC_STATE_KEY, { lastSyncAt: "", lastAfterEpoch: 0, lastResult: null, error: "" });
+  let stravaGearMap = loadStoredObject(STRAVA_GEAR_MAP_KEY, {});
+  let stravaGearDetails = {};
 
   const showToast = (message) => {
     const toast = phone.querySelector(".toast");
@@ -733,6 +765,322 @@ function setupPhone(phone, initialTarget = "garage") {
     toast.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
+  };
+
+  const saveStravaConnection = () => {
+    if (stravaConnection) saveToStorage(STRAVA_CONNECTION_KEY, stravaConnection);
+    else localStorage.removeItem(STRAVA_CONNECTION_KEY);
+    refreshStravaSettingsRows();
+  };
+
+  const saveStravaSyncState = () => {
+    saveToStorage(STRAVA_SYNC_STATE_KEY, stravaSyncState);
+    saveToStorage(STRAVA_GEAR_MAP_KEY, stravaGearMap);
+    refreshStravaSettingsRows();
+  };
+
+  const stravaAthleteName = () => {
+    const athlete = stravaConnection?.athlete || {};
+    return [athlete.firstname, athlete.lastname].filter(Boolean).join(" ") || athlete.username || "Strava athlete";
+  };
+
+  const stravaHasActivityScope = () => String(stravaConnection?.scope || "").split(/[,\s]+/).includes("activity:read");
+
+  const refreshStravaSettingsRows = () => {
+    const connected = Boolean(stravaConnection?.access_token || stravaConnection?.refresh_token);
+    const status = phone.querySelector(".connection-status");
+    if (status) {
+      status.textContent = connected ? "連携済み" : "未連携";
+      status.classList.toggle("connected", connected);
+    }
+    const integrationCopy = phone.querySelector('[data-setting="integration"] p');
+    if (integrationCopy) integrationCopy.textContent = connected ? `${stravaAthleteName()} と連携中` : "ライドデータを取り込む";
+    const syncCopy = phone.querySelector('[data-setting="strava-sync"] p');
+    if (syncCopy) {
+      const last = stravaSyncState.lastSyncAt ? new Date(stravaSyncState.lastSyncAt).toLocaleString("ja-JP") : "未実行";
+      syncCopy.textContent = `最終同期: ${last}`;
+    }
+  };
+
+  const stravaReturnTo = () => {
+    if (window.Capacitor?.isNativePlatform?.()) return "bikegarage://strava-auth";
+    return window.location.href.split("#")[0];
+  };
+
+  const stravaApiPost = async (path, data) => {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data || {}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(payload.message || payload.error || "Strava API error");
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  };
+
+  const connectStrava = async () => {
+    try {
+      const response = await fetch(`/api/strava/start?return_to=${encodeURIComponent(stravaReturnTo())}`);
+      const payload = await response.json();
+      if (!response.ok || !payload.authUrl) throw new Error(payload.error || "Strava認可URLを取得できませんでした");
+      window.location.href = payload.authUrl;
+    } catch (error) {
+      showToast(error.message || "Strava連携を開始できませんでした");
+    }
+  };
+
+  const handleStravaAuthPayload = (payload) => {
+    if (!payload) return false;
+    if (!payload.ok) {
+      stravaSyncState.error = payload.message || "Strava連携に失敗しました";
+      saveStravaSyncState();
+      showToast("Strava連携に失敗しました");
+      return true;
+    }
+    stravaConnection = payload.connection;
+    stravaSyncState.error = "";
+    saveStravaConnection();
+    saveStravaSyncState();
+    showToast("Stravaと連携しました");
+    openStravaIntegrationSheet();
+    return true;
+  };
+
+  const handleStravaAuthUrl = (url) => {
+    if (window.__bikeGarageStravaAuthHandled) return false;
+    try {
+      const parsed = new URL(url, window.location.href);
+      const raw = parsed.hash.match(/stravaAuth=([^&]+)/)?.[1];
+      if (!raw) return false;
+      window.__bikeGarageStravaAuthHandled = true;
+      const handled = handleStravaAuthPayload(JSON.parse(decodeURIComponent(raw)));
+      if (handled && parsed.href === window.location.href && window.history?.replaceState) {
+        window.history.replaceState(window.history.state, "", window.location.href.split("#")[0]);
+      }
+      return handled;
+    } catch {
+      return false;
+    }
+  };
+
+  const ensureStravaAccessToken = async () => {
+    if (!stravaConnection?.refresh_token) throw new Error("Stravaと連携してください");
+    const expiresAt = Number(stravaConnection.expires_at || 0);
+    if (stravaConnection.access_token && expiresAt > Math.floor(Date.now() / 1000) + 3600) return stravaConnection.access_token;
+    const token = await stravaApiPost("/api/strava/refresh", { refresh_token: stravaConnection.refresh_token });
+    stravaConnection = { ...stravaConnection, ...token };
+    saveStravaConnection();
+    return stravaConnection.access_token;
+  };
+
+  const normalizeStravaText = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9一-龠ぁ-んァ-ヶー]/g, "");
+  const stravaRideTypes = new Set(["Ride", "VirtualRide", "MountainBikeRide", "GravelRide", "EBikeRide", "EMountainBikeRide"]);
+  const isStravaRideActivity = (activity) => stravaRideTypes.has(activity?.sport_type) || stravaRideTypes.has(activity?.type);
+
+  const fetchStravaGear = async (accessToken, gearId) => {
+    if (!gearId) return null;
+    if (stravaGearDetails[gearId]) return stravaGearDetails[gearId];
+    const payload = await stravaApiPost("/api/strava/gear", { access_token: accessToken, gear_id: gearId });
+    stravaGearDetails[gearId] = payload.data || null;
+    return stravaGearDetails[gearId];
+  };
+
+  const matchBikeByGear = (gear) => {
+    const gearName = [gear?.name, gear?.brand_name, gear?.model_name, gear?.description].filter(Boolean).join(" ");
+    const normalizedGear = normalizeStravaText(gearName);
+    if (!normalizedGear) return "";
+    const match = orderedBikeEntries().find(([, bike]) => {
+      const bikeName = normalizeStravaText(bike.name);
+      return bikeName && (normalizedGear.includes(bikeName) || bikeName.includes(normalizedGear));
+    });
+    return match?.[0] || "";
+  };
+
+  const resolveStravaBikeId = async (accessToken, activity) => {
+    const gearId = activity.gear_id || activity.gear?.id || "";
+    if (gearId && stravaGearMap[gearId] && bikes[stravaGearMap[gearId]]) return { bikeId: stravaGearMap[gearId], gear: stravaGearDetails[gearId] || null, matched: true };
+    const gear = gearId ? await fetchStravaGear(accessToken, gearId).catch(() => null) : null;
+    const matchedBikeId = matchBikeByGear(gear || activity.gear);
+    if (gearId && matchedBikeId) {
+      stravaGearMap[gearId] = matchedBikeId;
+      return { bikeId: matchedBikeId, gear, matched: true };
+    }
+    const fallbackBikeId = bikes[preferredBikeId] ? preferredBikeId : (bikeOrder.find((key) => bikes[key]) || "new-road");
+    return { bikeId: fallbackBikeId, gear, matched: false };
+  };
+
+  const stravaActivityToRide = async (accessToken, activity) => {
+    const mapping = await resolveStravaBikeId(accessToken, activity);
+    const distanceKm = Math.round(((Number(activity.distance) || 0) / 1000) * 10) / 10;
+    const duration = secondsToDuration(activity.moving_time || activity.elapsed_time || 0);
+    const gearId = activity.gear_id || activity.gear?.id || "";
+    const gearName = mapping.gear?.name || [mapping.gear?.brand_name, mapping.gear?.model_name].filter(Boolean).join(" ") || activity.gear?.name || "";
+    return {
+      id: `strava-${activity.id}`,
+      bikeId: mapping.bikeId,
+      date: String(activity.start_date_local || activity.start_date || "").slice(0, 10) || todayISO(),
+      title: activity.name || "Strava Ride",
+      distanceKm,
+      duration,
+      averageSpeedKmh: Math.round((Number(activity.average_speed) || 0) * 3.6 * 10) / 10,
+      elevationM: Math.round(Number(activity.total_elevation_gain) || 0),
+      weather: "sun",
+      road: activity.sport_type === "GravelRide" ? "gravel" : "dry",
+      intensity: distanceKm >= 80 ? "long" : "easy",
+      location: [activity.location_city, activity.location_state, activity.location_country].filter(Boolean).join(", "),
+      tags: ["Strava"],
+      memo: "",
+      maintenanceImpact: "",
+      source: "strava",
+      stravaActivityId: String(activity.id),
+      stravaGearId: gearId,
+      stravaGearName: gearName,
+      stravaGearMatched: mapping.matched,
+      stravaSportType: activity.sport_type || activity.type || "",
+    };
+  };
+
+  const applyRideSyncDelta = (previousRide, nextRide) => {
+    const oldHours = previousRide ? durationToSeconds(previousRide.duration) / 3600 : 0;
+    const newHours = durationToSeconds(nextRide.duration) / 3600;
+    if (previousRide?.bikeId && previousRide.bikeId !== nextRide.bikeId) {
+      addRideDeltaToBike(previousRide.bikeId, -Number(previousRide.distanceKm || 0), -oldHours);
+      addRideDeltaToBike(nextRide.bikeId, Number(nextRide.distanceKm || 0), newHours);
+      return;
+    }
+    addRideDeltaToBike(nextRide.bikeId, Number(nextRide.distanceKm || 0) - Number(previousRide?.distanceKm || 0), newHours - oldHours);
+  };
+
+  const syncStravaActivities = async () => {
+    if (!stravaConnection) return showToast("Stravaと連携してください");
+    try {
+      const accessToken = await ensureStravaAccessToken();
+      const after = Number(stravaSyncState.lastAfterEpoch || 0);
+      const importedAt = new Date().toISOString();
+      const activities = [];
+      let lastRateLimit = null;
+      for (let page = 1; page <= 5; page += 1) {
+        const payload = await stravaApiPost("/api/strava/activities", { access_token: accessToken, after, page, per_page: 50 });
+        lastRateLimit = payload.rateLimit || null;
+        const pageItems = Array.isArray(payload.data) ? payload.data : [];
+        activities.push(...pageItems);
+        if (pageItems.length < 50) break;
+      }
+      const cyclingActivities = activities.filter(isStravaRideActivity);
+      const incoming = [];
+      for (const activity of cyclingActivities) incoming.push(await stravaActivityToRide(accessToken, activity));
+      const current = collectRideData().map(normalizeRide);
+      const byStravaId = new Map(current.filter((ride) => ride.stravaActivityId).map((ride) => [String(ride.stravaActivityId), ride]));
+      let created = 0;
+      let updated = 0;
+      incoming.forEach((ride) => {
+        const previous = byStravaId.get(String(ride.stravaActivityId));
+        const nextRide = previous
+          ? { ...previous, ...ride, id: previous.id, bikeId: previous.bikeMappingOverride ? previous.bikeId : ride.bikeId, bikeMappingOverride: previous.bikeMappingOverride || false }
+          : ride;
+        applyRideSyncDelta(previous, nextRide);
+        if (previous) {
+          const index = current.findIndex((item) => item.id === previous.id);
+          if (index >= 0) current[index] = nextRide;
+          updated += 1;
+        } else {
+          current.unshift(nextRide);
+          created += 1;
+        }
+      });
+      ridesData = current.map(normalizeRide).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const newestEpoch = cyclingActivities.reduce((max, activity) => {
+        const epoch = Math.floor(new Date(activity.start_date || activity.start_date_local || 0).getTime() / 1000);
+        return Number.isFinite(epoch) ? Math.max(max, epoch) : max;
+      }, after);
+      stravaSyncState = {
+        lastSyncAt: importedAt,
+        lastAfterEpoch: newestEpoch || after,
+        lastResult: { fetched: activities.length, imported: incoming.length, created, updated, rateLimit: lastRateLimit },
+        unmatchedGear: incoming.filter((ride) => ride.stravaGearId && !ride.stravaGearMatched).map((ride) => ({ gearId: ride.stravaGearId, gearName: ride.stravaGearName, fallbackBikeId: ride.bikeId })),
+        error: "",
+      };
+      saveStoredList(RIDES_STORAGE_KEY, ridesData);
+      saveBikeInfoStore();
+      saveMaintenanceState();
+      saveComponents();
+      saveStravaSyncState();
+      renderRideList();
+      refreshBikeCards();
+      renderMaintenance();
+      renderNotifications();
+      openStravaSyncSheet();
+      showToast(`${created + updated}件のStravaライドを同期しました`);
+    } catch (error) {
+      stravaSyncState = { ...stravaSyncState, error: error.message || "Strava同期に失敗しました" };
+      saveStravaSyncState();
+      openStravaSyncSheet();
+      showToast("Strava同期に失敗しました");
+    }
+  };
+
+  const disconnectStrava = async () => {
+    if (!stravaConnection) return;
+    const accessToken = stravaConnection.access_token;
+    stravaConnection = null;
+    saveStravaConnection();
+    if (accessToken) stravaApiPost("/api/strava/deauthorize", { access_token: accessToken }).catch(() => {});
+    closeAllSheets();
+    showToast("Strava連携を解除しました");
+  };
+
+  const openStravaIntegrationSheet = () => {
+    const connected = Boolean(stravaConnection);
+    const scopeWarning = connected && !stravaHasActivityScope() ? `<div class="simple-copy warning-copy"><p>activity:read scope が許可されていないため、ライド同期ができません。再連携してください。</p></div>` : "";
+    openDynamicSheet("strava-integration", "Strava連携", `
+      <div class="strava-sheet">
+        <div class="strava-status-card ${connected ? "connected" : ""}">
+          <i data-lucide="${connected ? "check-circle-2" : "activity"}"></i>
+          <div><h3>${connected ? "連携済み" : "未連携"}</h3><p>${connected ? `${escapeHtml(stravaAthleteName())} と連携中` : "StravaからRide系アクティビティを取り込みます"}</p></div>
+        </div>
+        ${scopeWarning}
+        <div class="sheet-actions action-stack">
+          ${connected ? `<button class="primary-action js-strava-sync-now" type="button"><i data-lucide="refresh-cw"></i>今すぐ同期</button><button class="danger-action js-strava-disconnect" type="button">連携を解除</button>` : `<button class="primary-action js-strava-connect" type="button"><i data-lucide="activity"></i>Stravaと連携</button>`}
+        </div>
+      </div>
+    `, "simple-info-sheet strava-bottom-sheet");
+  };
+
+  const openStravaSyncSheet = () => {
+    const result = stravaSyncState.lastResult || {};
+    const last = stravaSyncState.lastSyncAt ? new Date(stravaSyncState.lastSyncAt).toLocaleString("ja-JP") : "未実行";
+    const unmatched = Array.isArray(stravaSyncState.unmatchedGear) ? stravaSyncState.unmatchedGear : [];
+    openDynamicSheet("strava-sync", "データ同期", `
+      <div class="strava-sheet">
+        <div class="strava-sync-summary">
+          <article><span>最終同期</span><strong>${escapeHtml(last)}</strong></article>
+          <article><span>取込</span><strong>${Number(result.imported || 0)}件</strong></article>
+          <article><span>新規 / 更新</span><strong>${Number(result.created || 0)} / ${Number(result.updated || 0)}</strong></article>
+        </div>
+        ${stravaSyncState.error ? `<div class="simple-copy warning-copy"><p>${escapeHtml(stravaSyncState.error)}</p></div>` : ""}
+        ${unmatched.length ? `<section class="strava-gear-map"><h3>未一致のStrava gear</h3>${unmatched.map((item) => `
+          <label class="form-field full"><span>${escapeHtml(item.gearName || item.gearId)}</span><select class="js-strava-gear-map" data-gear-id="${escapeHtml(item.gearId)}">${orderedBikeEntries().map(([id, bike]) => `<option value="${escapeHtml(id)}" ${item.fallbackBikeId === id ? "selected" : ""}>${escapeHtml(bike.name)}</option>`).join("")}</select></label>
+        `).join("")}<button class="primary-action js-save-strava-gear-map" type="button">紐付けを保存</button></section>` : ""}
+        <div class="sheet-actions action-stack">
+          <button class="primary-action js-strava-sync-now" type="button"><i data-lucide="refresh-cw"></i>今すぐ同期</button>
+          <button class="danger-action js-close-sheet" type="button">閉じる</button>
+        </div>
+      </div>
+    `, "simple-info-sheet strava-bottom-sheet");
+  };
+
+  const saveStravaGearMapSelections = () => {
+    phone.querySelectorAll(".js-strava-gear-map").forEach((select) => {
+      if (select.dataset.gearId && bikes[select.value]) stravaGearMap[select.dataset.gearId] = select.value;
+    });
+    stravaSyncState.unmatchedGear = [];
+    saveStravaSyncState();
+    closeAllSheets();
+    showToast("Strava gearの紐付けを保存しました");
   };
 
   const applyBikeImages = () => {
@@ -748,10 +1096,21 @@ function setupPhone(phone, initialTarget = "garage") {
   const systemPrefersLight = () => window.matchMedia?.("(prefers-color-scheme: light)").matches;
 
   const applyTheme = (mode = themeMode) => {
-    themeMode = mode;
-    const useLight = mode === "ライト" || (mode === "システム" && systemPrefersLight());
+    const normalized = normalizeThemeMode(mode);
+    themeMode = normalized;
+    const useLight = normalized === "calm-white" || (normalized === "system" && systemPrefersLight());
+    const resolvedTheme = useLight ? "calm-white" : "garage-dark";
     phone.classList.toggle("theme-light", useLight);
-    phone.dataset.themeMode = mode;
+    phone.classList.toggle("theme-calm-white", useLight);
+    phone.classList.toggle("theme-garage-dark", !useLight);
+    phone.dataset.themeMode = normalized;
+    phone.dataset.resolvedTheme = resolvedTheme;
+    document.documentElement.style.colorScheme = useLight ? "light" : "dark";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", useLight ? "#F7F6F2" : "#05070b");
+    const themeSummary = normalized === "system" ? `現在: システム設定に合わせる（${useLight ? "Calm White" : "Garage Dark"}）` : `現在: ${themeOptionLabel(normalized)}`;
+    const themeRowCopy = phone.querySelector('[data-setting="theme"] p');
+    if (themeRowCopy) themeRowCopy.textContent = themeSummary;
+    localStorage.setItem(THEME_STORAGE_KEY, normalized);
   };
 
   const closeAllSheets = () => {
@@ -822,7 +1181,7 @@ function setupPhone(phone, initialTarget = "garage") {
     openDynamicSheet("action-menu", title, `
       <div class="sheet-actions action-stack">
         ${actions.map((action, index) => `
-          <button class="settings-row ${action.danger ? "danger-row" : ""}" data-action-menu-index="${index}" type="button" aria-label="${escapeHtml(action.label || title)}">
+          <button class="settings-row ${action.danger ? "danger-row" : ""} ${action.separatorBefore ? "action-separated" : ""}" data-action-menu-index="${index}" type="button" aria-label="${escapeHtml(action.label || title)}">
             <i data-lucide="${action.icon || "circle"}"></i>
             <div><h3>${escapeHtml(action.label || "")}</h3>${action.description ? `<p>${escapeHtml(action.description)}</p>` : ""}</div>
             <i data-lucide="chevron-right"></i>
@@ -832,14 +1191,15 @@ function setupPhone(phone, initialTarget = "garage") {
     `, "action-menu-sheet");
   };
 
-  const confirmDangerAction = (title, message, actionText, onConfirm) => {
+  const confirmDangerAction = (title, message, actionText, onConfirm, options = {}) => {
     pendingDangerConfirm = typeof onConfirm === "function" ? onConfirm : null;
+    const cancelButton = `<button class="primary-action js-close-sheet" type="button">キャンセル</button>`;
+    const actionButton = `<button class="danger-action js-confirm-danger-action" type="button">${escapeHtml(actionText)}</button>`;
     openDynamicSheet("danger-confirm", title, `
       <div class="confirm-sheet">
         <p>${escapeHtml(message)}</p>
         <div class="sheet-actions">
-          <button class="primary-action js-close-sheet" type="button">キャンセル</button>
-          <button class="danger-action js-confirm-danger-action" type="button">${escapeHtml(actionText)}</button>
+          ${options.actionFirst ? `${actionButton}${cancelButton}` : `${cancelButton}${actionButton}`}
         </div>
       </div>
     `, "confirm-sheet");
@@ -1048,6 +1408,10 @@ function setupPhone(phone, initialTarget = "garage") {
     saveToStorage(NOTIFICATION_SETTINGS_KEY, notificationSettings);
     localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId || "new-road");
     localStorage.setItem(GARAGE_NAME_KEY, garageName.trim() || DEFAULT_GARAGE_NAME);
+    if (stravaConnection) saveToStorage(STRAVA_CONNECTION_KEY, stravaConnection);
+    else localStorage.removeItem(STRAVA_CONNECTION_KEY);
+    saveToStorage(STRAVA_SYNC_STATE_KEY, stravaSyncState);
+    saveToStorage(STRAVA_GEAR_MAP_KEY, stravaGearMap);
   };
 
   const backupPayload = () => ({
@@ -1066,6 +1430,9 @@ function setupPhone(phone, initialTarget = "garage") {
       notificationSettings,
       preferredBike: preferredBikeId || "new-road",
       garageName: garageName.trim() || DEFAULT_GARAGE_NAME,
+      stravaConnection,
+      stravaSyncState,
+      stravaGearMap,
     },
   });
 
@@ -1077,6 +1444,7 @@ function setupPhone(phone, initialTarget = "garage") {
     renderNotifications();
     updateEntryBikeChoice();
     updateGarageNameDisplay();
+    refreshStravaSettingsRows();
     applyUnitDisplays();
   };
 
@@ -1119,6 +1487,10 @@ function setupPhone(phone, initialTarget = "garage") {
     notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS };
     preferredBikeId = "new-road";
     garageName = DEFAULT_GARAGE_NAME;
+    stravaConnection = null;
+    stravaSyncState = { lastSyncAt: "", lastAfterEpoch: 0, lastResult: null, error: "" };
+    stravaGearMap = {};
+    stravaGearDetails = {};
     saveAppData();
     redrawAppData();
   };
@@ -1181,6 +1553,9 @@ function setupPhone(phone, initialTarget = "garage") {
     notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...(data.notificationSettings || {}) };
     preferredBikeId = data.preferredBike || "new-road";
     garageName = data.garageName || DEFAULT_GARAGE_NAME;
+    stravaConnection = data.stravaConnection || null;
+    stravaSyncState = data.stravaSyncState || { lastSyncAt: "", lastAfterEpoch: 0, lastResult: null, error: "" };
+    stravaGearMap = data.stravaGearMap || {};
     saveAppData();
     redrawAppData();
   };
@@ -1478,6 +1853,10 @@ function setupPhone(phone, initialTarget = "garage") {
   capacitorAppPlugin?.addListener?.("backButton", () => {
     handleBackNavigation();
   });
+  capacitorAppPlugin?.addListener?.("appUrlOpen", (event) => {
+    if (event?.url) handleStravaAuthUrl(event.url);
+  });
+  handleStravaAuthUrl(window.location.href);
 
   const orderedBikeEntries = () => bikeOrder
     .filter((key) => bikes[key])
@@ -1656,8 +2035,8 @@ function setupPhone(phone, initialTarget = "garage") {
     renderDetailHistory(currentBikeId);
     setCostView(costViewFilter);
   };
-  const costFormHtml = (item = null, duplicate = false) => {
-    const selectedBike = item?.bikeId || (costViewFilter !== "all" ? costViewFilter : preferredBikeId);
+  const costFormHtml = (item = null, duplicate = false, bikeId = "") => {
+    const selectedBike = item?.bikeId || (bikeId && bikes[bikeId] ? bikeId : (costViewFilter !== "all" ? costViewFilter : preferredBikeId));
     const category = item?.category || "parts";
     return `
       <div class="form-grid cost-form-sheet" data-cost-id="${duplicate ? "" : escapeHtml(item?.id || "")}">
@@ -1675,9 +2054,9 @@ function setupPhone(phone, initialTarget = "garage") {
       </div>
     `;
   };
-  const openCostRecordSheet = (costId = "", duplicate = false) => {
+  const openCostRecordSheet = (costId = "", duplicate = false, bikeId = "") => {
     const item = costId ? findCostItem(costId) : null;
-    openDynamicSheet("cost-record", item && !duplicate ? "費用を編集" : "費用を追加", costFormHtml(item, duplicate), "cost-form-sheet");
+    openDynamicSheet("cost-record", item && !duplicate ? "費用を編集" : "費用を追加", costFormHtml(item, duplicate, bikeId), "cost-form-sheet");
   };
   const saveCostRecord = () => {
     const form = phone.querySelector(".cost-form-sheet");
@@ -2909,32 +3288,81 @@ function setupPhone(phone, initialTarget = "garage") {
     };
   };
 
+  const bikeCardMaintenanceItem = (bikeId) => {
+    const rank = { needs_service: 0, pending_check: 1, snoozed: 2, checked_ok: 3, completed: 4 };
+    return maintenanceItems
+      .filter((item) => item.bikeId === bikeId && !["completed", "checked_ok"].includes(item.status))
+      .sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4) || Math.abs((a.currentKm || 0) - (a.dueKm || 0)) - Math.abs((b.currentKm || 0) - (b.dueKm || 0)))[0];
+  };
+
+  const compactMaintenanceTitle = (title) => {
+    const text = String(title || "").trim();
+    if (!text) return "整備";
+    if (text.includes("チェーン")) return "チェーン";
+    if (text.includes("ブレーキ")) return "ブレーキ";
+    if (text.includes("タイヤ")) return "タイヤ";
+    return text.replace(/点検|交換|整備/g, "").slice(0, 4) || text.slice(0, 4);
+  };
+
+  const compactMaintenanceLabel = (label) => String(label || "")
+    .replace(/\s*left$/i, "")
+    .replace(/^あと\s*/i, "")
+    .replace(/\s+/g, "")
+    .replace(/CHECKSOON/i, "確認")
+    .replace(/SERVICENOW/i, "至急")
+    .replace(/OVERDUE/i, "超過");
+
+  const maintenanceDueCopy = (label) => /\d/.test(label) ? `整備まで${label}` : label;
+
+  const maintenanceChipLabelMarkup = (label) => {
+    const text = String(label || "");
+    const match = text.match(/^(整備まで)(.+)$/);
+    if (!match) return escapeHtml(text);
+    return `<span class="maintenance-chip-prefix">${escapeHtml(match[1])}</span>${escapeHtml(match[2])}`;
+  };
+
+  const maintenanceChipStatusCopy = (ui) => {
+    if (ui.tone === "red") return "今すぐ整備";
+    if (ui.tone === "orange") return "要確認";
+    if (ui.tone === "amber") return "まもなく整備";
+    return maintenanceDueCopy(compactMaintenanceLabel(ui.label));
+  };
+
+  const bikeSpecLine = (bikeId) => {
+    const info = { ...(DEFAULT_BIKE_INFO[bikeId] || {}), ...(bikeInfoStore[bikeId] || {}) };
+    return [info.brand, info.model, info.year].filter(hasDisplayValue).join(" ");
+  };
+
   const renderBikeCard = (key, bike) => {
-    const isSold = bike.status === "sold";
-    const preservedStatus = bikeInfoStore[key]?.sale?.previousBikeStatus || {};
-    const homeStatus = isSold ? preservedStatus.status || "未設定" : bike.status || "未設定";
-    const homeStatusClass = isSold ? preservedStatus.statusClass || "muted" : bike.statusClass || "muted";
     const maintenanceUi = bikeMaintenanceUi(key, bike);
+    const chipTitle = compactMaintenanceTitle(bike.next);
+    const chipLabel = maintenanceChipStatusCopy(maintenanceUi);
+    const specLine = bikeSpecLine(key);
+    const maintenanceItem = bikeCardMaintenanceItem(key);
     return `
       <article class="bike-showcase nav-target" data-target="detail" data-bike="${key}">
         <img src="${bike.image || EMPTY_BIKE_IMAGE}" alt="${displayBikeName(key, bike.name)}" />
         <div class="bike-showcase-body">
           <div class="bike-card-title">
-            <h3>${displayBikeName(key, bike.name)}</h3>
-            <span class="status-pill ${homeStatusClass}">${homeStatus}</span>
-          </div>
-          <div class="next-service status-${maintenanceUi.tone}">
-            <i data-lucide="wrench"></i>
-            <div class="next-service-copy">
-              <small>次回整備</small>
-              <b>${optionalFallback(bike.next)}</b>
-              ${maintenanceUi.html}
+            <div class="bike-card-title-copy">
+              <h3>${displayBikeName(key, bike.name)}</h3>
+              ${specLine ? `<small>${escapeHtml(specLine)}</small>` : ""}
             </div>
+            <button class="maintenance-chip status-${maintenanceUi.tone} js-bike-maintenance-chip" data-bike-id="${escapeHtml(key)}" data-item-id="${escapeHtml(maintenanceItem?.id || "")}" type="button" aria-label="${escapeHtml(`${displayBikeName(key, bike.name)} ${chipTitle} ${chipLabel}`)}">
+              <i data-lucide="wrench"></i>
+              <span><small>${escapeHtml(chipTitle)}</small><b>${maintenanceChipLabelMarkup(chipLabel)}</b></span>
+            </button>
           </div>
           <div class="bike-support-stats">
-            <div><small>今月走行</small><strong>${formatDistance(parseNumber(bike.monthlyDistance || "0"), unitSettings, 0)}</strong></div>
             <div><small>総走行</small><strong>${optionalDistanceDisplay(bike.distance)}</strong></div>
+            <div><small>今月走行</small><strong>${formatDistance(parseNumber(bike.monthlyDistance || "0"), unitSettings, 0)}</strong></div>
             <div><small>年間維持費</small><strong>${formatCurrency(parseNumber(bike.yearlyCost || "¥0"), unitSettings)}</strong></div>
+            <div><small>1kmあたり</small><strong>${formatCompactCostPerDistance(parseNumber(bike.yearlyCost || "¥0") / Math.max(1, parseNumber(bike.distance)), unitSettings)}</strong></div>
+          </div>
+          <div class="bike-card-actions">
+            <button class="mini-action bike-card-inline-add js-bike-card-add" data-bike-id="${escapeHtml(key)}" type="button" aria-label="${escapeHtml(displayBikeName(key, bike.name))} の記録を追加">
+              <span class="bike-card-action-icon"><i data-lucide="plus"></i></span><span class="bike-card-action-copy"><b>記録を追加</b><small>維持費・整備</small></span><i class="bike-card-action-chevron" data-lucide="chevron-right"></i>
+            </button>
           </div>
         </div>
       </article>
@@ -3203,10 +3631,10 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const refreshBikeCards = () => {
-    const head = phone.querySelector(".garage-section .section-head");
-    if (!head) return;
+    const garage = phone.querySelector(".garage-section");
+    if (!garage) return;
     phone.querySelectorAll(".garage-section .bike-showcase").forEach((card) => card.remove());
-    head.insertAdjacentHTML("afterend", orderedBikeEntries().map(([key, bike], index) => renderBikeCard(key, bike)).join(""));
+    garage.insertAdjacentHTML("afterbegin", orderedBikeEntries().map(([key, bike], index) => renderBikeCard(key, bike)).join(""));
     renderHomeDashboard();
     setDetailBike(currentBikeId in bikes ? currentBikeId : bikeOrder.find((key) => bikes[key]));
     refreshBikeOptions();
@@ -3314,20 +3742,52 @@ function setupPhone(phone, initialTarget = "garage") {
     showToast("バイクを削除しました");
   };
 
-  const openBikeActionMenu = () => openActionMenu([
-    { label: "編集", description: "基本情報を編集します", icon: "pencil", onSelect: () => { closeSheet(); openBikeInfoEditSheet(currentBikeId); } },
-    { label: "メインバイクに設定", description: "ホームの優先バイクにします", icon: "badge-check", onSelect: () => setMainBike(currentBikeId) },
-    { label: "整備周期", description: "パーツごとの距離目安を編集", icon: "settings-2", onSelect: () => { closeSheet(); openMaintenanceCycleSheet(); } },
-    { label: "売却準備", description: "出品前の情報を整理します", icon: "clipboard-list", onSelect: () => { closeSheet(); openSaleSheet(currentBikeId); } },
-    { label: "表示順を変更", description: "ホームの並び順を変更します", icon: "arrow-up-down", onSelect: () => { closeSheet(); openReorderBikes(); } },
-    { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, onSelect: () => openDeleteConfirm() },
+  const openBikeEditSection = (section, bikeId = currentBikeId) => {
+    if (section === "home-card") return openHomeCardEditSheet(bikeId);
+    if (section === "basic-info") return openBikeInfoEditSheet(bikeId);
+    if (section === "ride-data") return openBikeRideDataEditSheet(bikeId);
+    if (section === "maintenance") return openBikeMaintenanceEditSheet(bikeId);
+  };
+
+  const openBikeActionMenu = (bikeId = currentBikeId) => openActionMenu([
+    { label: "基本情報", description: "名前・役割・写真を編集", icon: "badge-info", onSelect: () => { closeSheet(); openBikeEditSection("basic-info", bikeId); } },
+    { label: "走行データ", description: "総走行距離・使用時間を編集", icon: "route", onSelect: () => { closeSheet(); openBikeEditSection("ride-data", bikeId); } },
+    { label: "メンテナンス", description: "次回整備・あと何km表示・パーツ周期", icon: "wrench", onSelect: () => { closeSheet(); openBikeEditSection("maintenance", bikeId); } },
+    { label: "ホーム表示", description: "カード表示・優先バイク・並び順を編集", icon: "layout-dashboard", onSelect: () => { closeSheet(); openBikeHomeDisplayMenu(bikeId); } },
+    { label: "売却準備", description: "出品前の情報を整理します", icon: "clipboard-list", onSelect: () => { closeSheet(); openSaleSheet(bikeId); } },
+    { label: "削除", description: "確認してから削除します", icon: "trash-2", danger: true, separatorBefore: true, onSelect: () => openDeleteConfirm() },
   ], "バイク操作");
+
+  const openBikeCardRecordMenu = (bikeId) => {
+    const bike = bikes[bikeId];
+    if (!bike) return;
+    const bikeName = displayBikeName(bikeId, bike.name);
+    openActionMenu([
+      { label: "維持費を記録", description: `${bikeName} のパーツ代や工賃を追加`, icon: "receipt-japanese-yen", onSelect: () => { closeSheet(); openCostRecordSheet("", false, bikeId); } },
+      { label: "整備を記録", description: `${bikeName} の点検・交換・調整を追加`, icon: "wrench", onSelect: () => { closeSheet(); openMaintenanceRecordSheet("", bikeId); } },
+    ], `${bikeName} の記録`);
+  };
+
+  const openBikeMaintenanceQuickSheet = (bikeId, itemId = "") => {
+    const bike = bikes[bikeId];
+    if (!bike) return;
+    const item = findMaintenanceItem(itemId) || bikeCardMaintenanceItem(bikeId);
+    const bikeName = displayBikeName(bikeId, bike.name);
+    const partLabel = item ? maintenancePartLabelSafe(item.part) : compactMaintenanceTitle(bike.next);
+    const dueText = item ? maintenanceDistanceText(item) : formatDistanceText(bike.nextSub || "");
+    openActionMenu([
+      { label: "整備した", description: `${partLabel} を記録`, icon: "clipboard-check", onSelect: () => { closeSheet(); openMaintenanceRecordSheet(item?.id || "", bikeId); } },
+      { label: "確認した", description: item ? `${dueText} の状態を確認` : `${bikeName} の状態を確認`, icon: "search-check", onSelect: () => { closeSheet(); item ? openMaintenanceCheckSheet(item.id) : openMaintenanceRecordSheet("", bikeId); } },
+      { label: "整備画面で見る", description: `${bikeName} の整備項目を表示`, icon: "wrench", onSelect: () => { closeSheet(); setActiveScreen("maintenance"); applyMaintenanceFilter("all", bikeId); } },
+    ], `${bikeName} / ${partLabel}`);
+  };
 
   const openDeleteConfirm = () => confirmDangerAction(
     "バイクを削除",
     `${bikes[currentBikeId]?.name || "このバイク"} をホーム一覧から削除します。この操作は元に戻せません。`,
     "削除する",
     () => deleteBike(currentBikeId),
+    { actionFirst: true },
   );
 
   const openMaintenanceCycleSheet = () => openDynamicSheet("maintenance-cycles", "整備周期", `
@@ -3689,6 +4149,119 @@ function setupPhone(phone, initialTarget = "garage") {
     window.lucide?.createIcons();
   };
 
+  const openBikeEditMenu = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    const bikeName = displayBikeName(bikeId, bike.name);
+    const distance = hasDisplayValue(bike.distance) ? formatDistance(parseNumber(bike.distance), unitSettings, 0) : "未設定";
+    openDynamicSheet("bike-edit-menu", `${escapeHtml(bikeName)}を編集`, `
+      <section class="bike-edit-menu-sheet" data-bike-id="${escapeHtml(bikeId)}">
+        <article class="bike-edit-menu-hero">
+          <div>
+            <h3>${escapeHtml(bikeName)}</h3>
+            <p>${escapeHtml(distance)}</p>
+          </div>
+        </article>
+        <h3 class="bike-edit-menu-title">編集メニュー</h3>
+        <div class="bike-edit-menu-list">
+          <button class="settings-row js-bike-edit-menu" data-edit-section="home-card" type="button"><i data-lucide="credit-card"></i><div><h3>カード編集</h3><p>ホームカードの表示名・項目を編集</p></div><i data-lucide="chevron-right"></i></button>
+          <button class="settings-row js-bike-edit-menu" data-edit-section="basic-info" type="button"><i data-lucide="badge-info"></i><div><h3>基本情報</h3><p>名前・役割・写真</p></div><i data-lucide="chevron-right"></i></button>
+          <button class="settings-row js-bike-edit-menu" data-edit-section="ride-data" type="button"><i data-lucide="route"></i><div><h3>走行データ</h3><p>総走行距離・使用時間</p></div><i data-lucide="chevron-right"></i></button>
+          <button class="settings-row js-bike-edit-menu" data-edit-section="maintenance" type="button"><i data-lucide="wrench"></i><div><h3>メンテナンス</h3><p>次回整備・あと何km表示・パーツ周期</p></div><i data-lucide="chevron-right"></i></button>
+        </div>
+      </section>
+    `, "bike-edit-menu-bottom-sheet");
+  };
+
+  const openBikeHomeDisplayMenu = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    const bikeName = displayBikeName(bikeId, bike.name);
+    const orderIndex = Math.max(0, bikeOrder.indexOf(bikeId)) + 1;
+    const distance = hasDisplayValue(bike.distance) ? formatDistance(parseNumber(bike.distance), unitSettings, 0) : "未設定";
+    openDynamicSheet("bike-home-display-menu", `${escapeHtml(bikeName)}のホーム表示`, `
+      <section class="bike-home-display-sheet" data-bike-id="${escapeHtml(bikeId)}">
+        <article class="home-display-summary">
+          <span>HOME CARD</span>
+          <h3>${escapeHtml(bikeName)}</h3>
+          <div>
+            <p><b>${escapeHtml(String(orderIndex))}</b><small>表示順</small></p>
+            <p><b>${escapeHtml(distance)}</b><small>総走行距離</small></p>
+          </div>
+        </article>
+        <div class="home-display-actions">
+          <button class="settings-row js-home-card-edit" type="button"><i data-lucide="credit-card"></i><div><h3>カード編集</h3><p>ホームカードの表示名・項目を編集</p></div><i data-lucide="chevron-right"></i></button>
+          <button class="settings-row js-home-display-main-bike" type="button"><i data-lucide="badge-check"></i><div><h3>メインバイクに設定</h3><p>ホームの優先バイクにします</p></div><i data-lucide="chevron-right"></i></button>
+          <button class="settings-row js-home-display-reorder" type="button"><i data-lucide="arrow-up-down"></i><div><h3>ホームの並び替え</h3><p>ホームに出るバイクの順番</p></div><i data-lucide="chevron-right"></i></button>
+        </div>
+      </section>
+    `, "bike-home-display-bottom-sheet");
+  };
+
+  const openHomeCardEditSheet = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    openDynamicSheet("bike-home-card-edit", "カード編集", `
+      <div class="form-grid bike-home-card-sheet" data-bike-id="${escapeHtml(bikeId)}">
+        <p class="form-field full optional-input-note">ホームに出す情報と見え方を調整します。現在のカード内容をベースに表示します。</p>
+        <label class="form-field full"><span>カード名</span><input name="cardName" value="${escapeHtml(displayBikeName(bikeId, bike.name))}"></label>
+        <label class="form-field"><span>主表示</span><select name="primary"><option>総走行距離</option><option>次回整備</option><option>今月走行</option></select></label>
+        <label class="form-field"><span>カード表示</span><select name="panel"><option>写真を大きく表示</option><option>情報を多めに表示</option><option>コンパクト表示</option></select></label>
+        <div class="sheet-actions full"><button class="primary-action js-save-home-card" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "bike-form-sheet");
+  };
+
+  const openBikeRideDataEditSheet = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    openDynamicSheet("bike-ride-data-edit", "走行データ", `
+      <div class="form-grid bike-ride-data-sheet" data-bike-id="${escapeHtml(bikeId)}">
+        <label class="form-field"><span>総走行距離 km</span><input name="distance" inputmode="decimal" value="${escapeHtml(optionalNumberText(bike.distance))}" placeholder="5246"></label>
+        <label class="form-field"><span>使用時間 h</span><input name="hours" inputmode="decimal" value="${escapeHtml(optionalNumberText(bike.hours))}" placeholder="265"></label>
+        <label class="form-field full"><span>今月走行 km</span><input name="monthlyDistance" inputmode="decimal" value="${escapeHtml(optionalNumberText(bike.monthlyDistance))}" placeholder="未入力でもOK"></label>
+        <div class="sheet-actions full"><button class="primary-action js-save-bike-ride-data" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "bike-form-sheet");
+  };
+
+  const saveBikeRideData = () => {
+    const sheet = phone.querySelector(".bike-ride-data-sheet");
+    const bikeId = sheet?.dataset.bikeId;
+    if (!sheet || !bikes[bikeId]) return;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input")].map((field) => [field.name, field.value.trim()]));
+    bikes[bikeId].distance = data.distance ? numberText(data.distance) : "";
+    bikes[bikeId].hours = data.hours ? numberText(data.hours) : "";
+    bikes[bikeId].monthlyDistance = data.monthlyDistance ? numberText(data.monthlyDistance) : "";
+    refreshBikeCards();
+    setDetailBike(bikeId);
+    saveAppData();
+    closeAllSheets();
+    showToast("走行データを保存しました");
+  };
+
+  const openBikeMaintenanceEditSheet = (bikeId = currentBikeId) => {
+    const bike = bikes[bikeId] || {};
+    openDynamicSheet("bike-maintenance-edit", "メンテナンス", `
+      <div class="form-grid bike-maintenance-edit-sheet" data-bike-id="${escapeHtml(bikeId)}">
+        <label class="form-field"><span>次回整備</span><input name="next" value="${escapeHtml(bike.next || "")}" placeholder="チェーン注油"></label>
+        <label class="form-field"><span>あと何km表示</span><input name="nextSub" value="${escapeHtml(bike.nextSub || "")}" placeholder="あと 154 km"></label>
+        <button class="settings-row full js-open-cycles" type="button"><i data-lucide="settings-2"></i><div><h3>パーツ周期</h3><p>交換目安と警告距離をまとめて編集</p></div><i data-lucide="chevron-right"></i></button>
+        <div class="sheet-actions full"><button class="primary-action js-save-bike-maintenance" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
+      </div>
+    `, "bike-form-sheet");
+  };
+
+  const saveBikeMaintenanceEdit = () => {
+    const sheet = phone.querySelector(".bike-maintenance-edit-sheet");
+    const bikeId = sheet?.dataset.bikeId;
+    if (!sheet || !bikes[bikeId]) return;
+    const data = Object.fromEntries([...sheet.querySelectorAll("input")].map((field) => [field.name, field.value.trim()]));
+    bikes[bikeId].next = data.next;
+    bikes[bikeId].nextSub = data.nextSub;
+    refreshBikeCards();
+    setDetailBike(bikeId);
+    saveAppData();
+    closeAllSheets();
+    showToast("メンテナンス設定を保存しました");
+  };
+
   const saveBikeInfo = () => {
     const sheet = phone.querySelector(".bike-info-edit-sheet");
     if (!sheet) return;
@@ -3794,6 +4367,7 @@ function setupPhone(phone, initialTarget = "garage") {
       ...previousRide,
       ...values,
       id: previousRide?.id || `ride-${Date.now()}`,
+      bikeMappingOverride: previousRide?.source === "strava" && previousRide.bikeId !== values.bikeId ? true : previousRide?.bikeMappingOverride,
       maintenanceImpact: impact.text,
       maintenanceImpactScore: impact.score,
     });
@@ -3889,7 +4463,7 @@ function setupPhone(phone, initialTarget = "garage") {
     weather: { all: "すべて", sun: "晴れ", rain: "雨", wind: "強風" },
     road: { all: "すべて", dry: "ドライ", gravel: "砂利", mud: "泥" },
     intensity: { all: "すべて", easy: "平地", hard: "高強度", long: "ロングライド" },
-    period: { all: "すべて", "this-month": "今月", "last-month": "先月", "last-30": "直近30日" },
+    period: { all: "すべて", "this-month": "今月", "last-month": "先月", "last-30": "直近30日", custom: "任意" },
     sort: { newest: "新しい順", oldest: "古い順", distance: "距離が長い順", elevation: "獲得標高が多い順", maintenance: "メンテ影響が大きい順" },
   };
   const ENTRY_CHOICE_META = {
@@ -3969,9 +4543,112 @@ function setupPhone(phone, initialTarget = "garage") {
     memo: ride.memo || "",
     maintenanceImpact: ride.maintenanceImpact || "",
     maintenanceImpactScore: Number.isFinite(Number(ride.maintenanceImpactScore)) ? Number(ride.maintenanceImpactScore) : undefined,
+    source: ride.source || "",
+    stravaActivityId: ride.stravaActivityId ? String(ride.stravaActivityId) : "",
+    stravaGearId: ride.stravaGearId || "",
+    stravaGearName: ride.stravaGearName || "",
+    stravaGearMatched: Boolean(ride.stravaGearMatched),
+    stravaSportType: ride.stravaSportType || "",
+    bikeMappingOverride: Boolean(ride.bikeMappingOverride),
   });
 
   const selectedRideFilter = (name) => phone.querySelector(`[data-filter-group="${name}"] .filter-chip.active`)?.dataset.value || (name === "sort" ? "newest" : "all");
+
+  const parseISODateParts = (value) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+    return match ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) } : null;
+  };
+
+  const daysInMonth = (year, month) => new Date(year, month, 0).getDate();
+
+  const toISODate = (year, month, day) => `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+  const rideDateBounds = () => {
+    const dates = collectRideData().map((ride) => normalizeRide(ride).date).filter((date) => parseISODateParts(date)).sort();
+    const today = todayISO();
+    return { min: dates[0] || today, max: dates[dates.length - 1] || today };
+  };
+
+  const customPeriodDateInput = (bound) => phone.querySelector(`.js-custom-period-date[data-bound="${bound}"]`);
+
+  const customPeriodWheels = (bound) => ({
+    year: phone.querySelector(`.js-custom-period-wheel[data-bound="${bound}"][data-unit="year"]`),
+    month: phone.querySelector(`.js-custom-period-wheel[data-bound="${bound}"][data-unit="month"]`),
+    day: phone.querySelector(`.js-custom-period-wheel[data-bound="${bound}"][data-unit="day"]`),
+  });
+
+  const setSelectOptions = (select, values, suffix = "") => {
+    if (!select) return;
+    const current = select.value;
+    select.innerHTML = values.map((value) => `<option value="${value}">${value}${suffix}</option>`).join("");
+    if (values.map(String).includes(current)) select.value = current;
+  };
+
+  const updateCustomPeriodSummary = () => {
+    const summary = phone.querySelector("[data-custom-period-summary]");
+    if (!summary) return;
+    const { from, to } = customPeriodRange();
+    summary.textContent = `${formatDisplayDate(from, unitSettings.dateFormat)} 〜 ${formatDisplayDate(to, unitSettings.dateFormat)}`;
+  };
+
+  const setCustomPeriodDate = (bound, value) => {
+    const parts = parseISODateParts(value) || parseISODateParts(todayISO());
+    const wheels = customPeriodWheels(bound);
+    const year = parts.year;
+    const month = Math.min(Math.max(parts.month, 1), 12);
+    const day = Math.min(parts.day, daysInMonth(year, month));
+    const normalized = toISODate(year, month, day);
+    const input = customPeriodDateInput(bound);
+    if (input) input.value = normalized;
+    if (wheels.year) wheels.year.value = String(year);
+    if (wheels.month) wheels.month.value = String(month);
+    setSelectOptions(wheels.day, Array.from({ length: daysInMonth(year, month) }, (_, index) => index + 1), "日");
+    if (wheels.day) wheels.day.value = String(day);
+    updateCustomPeriodSummary();
+  };
+
+  const syncCustomPeriodFromWheel = (bound) => {
+    const wheels = customPeriodWheels(bound);
+    const year = Number(wheels.year?.value) || new Date().getFullYear();
+    const month = Number(wheels.month?.value) || 1;
+    const day = Math.min(Number(wheels.day?.value) || 1, daysInMonth(year, month));
+    setCustomPeriodDate(bound, toISODate(year, month, day));
+  };
+
+  const initializeCustomPeriodFilters = () => {
+    const panel = phone.querySelector("[data-custom-period-panel]");
+    if (!panel) return;
+    const { min, max } = rideDateBounds();
+    const minYear = (parseISODateParts(min)?.year || new Date().getFullYear()) - 5;
+    const maxYear = (parseISODateParts(max)?.year || new Date().getFullYear()) + 1;
+    const years = Array.from({ length: maxYear - minYear + 1 }, (_, index) => minYear + index);
+    ["from", "to"].forEach((bound) => {
+      const wheels = customPeriodWheels(bound);
+      setSelectOptions(wheels.year, years, "年");
+      setSelectOptions(wheels.month, Array.from({ length: 12 }, (_, index) => index + 1), "月");
+    });
+    if (!customPeriodDateInput("from")?.value) setCustomPeriodDate("from", min);
+    if (!customPeriodDateInput("to")?.value) setCustomPeriodDate("to", max);
+    updateCustomPeriodVisibility();
+  };
+
+  const customPeriodRange = () => {
+    const from = customPeriodDateInput("from")?.value || rideDateBounds().min;
+    const to = customPeriodDateInput("to")?.value || rideDateBounds().max;
+    return from <= to ? { from, to } : { from: to, to: from };
+  };
+
+  const updateCustomPeriodVisibility = () => {
+    const panel = phone.querySelector("[data-custom-period-panel]");
+    if (!panel) return;
+    const active = selectedRideFilter("period") === "custom";
+    panel.hidden = !active;
+    panel.classList.toggle("is-active", active);
+    panel.querySelectorAll("input, select").forEach((control) => { control.disabled = !active; });
+    updateCustomPeriodSummary();
+  };
+
+  const normalizeRideSearchText = (value) => String(value || "").normalize("NFKC").toLowerCase();
 
   const currentRideFilters = () => ({
     bike: selectedRideFilter("bike"),
@@ -3979,8 +4656,9 @@ function setupPhone(phone, initialTarget = "garage") {
     road: selectedRideFilter("road"),
     intensity: selectedRideFilter("intensity"),
     period: selectedRideFilter("period"),
+    ...customPeriodRange(),
     sort: selectedRideFilter("sort"),
-    query: phone.querySelector(".js-ride-search")?.value.trim().toLowerCase() || "",
+    query: normalizeRideSearchText(phone.querySelector(".js-ride-search")?.value.trim()),
   });
 
   const periodRange = () => {
@@ -3993,11 +4671,13 @@ function setupPhone(phone, initialTarget = "garage") {
     return { thisMonth: latest.slice(0, 7), lastMonth: lastMonthDate.toISOString().slice(0, 7), last30: last30Date.toISOString().slice(0, 10) };
   };
 
-  const ridePeriodMatches = (date, period) => {
+  const ridePeriodMatches = (date, filters) => {
+    const period = typeof filters === "string" ? filters : filters.period;
     const range = periodRange();
     if (period === "this-month") return String(date).startsWith(range.thisMonth);
     if (period === "last-month") return String(date).startsWith(range.lastMonth);
     if (period === "last-30") return String(date) >= range.last30;
+    if (period === "custom") return String(date) >= filters.from && String(date) <= filters.to;
     return true;
   };
 
@@ -4005,12 +4685,21 @@ function setupPhone(phone, initialTarget = "garage") {
     ridesData = collectRideData().map(normalizeRide);
     const filters = currentRideFilters();
     const matched = ridesData.filter((ride) => {
-      const haystack = [ride.title, ride.memo, ride.location, bikes[ride.bikeId]?.name, ...(ride.tags || [])].join(" ").toLowerCase();
+      const haystack = normalizeRideSearchText([
+        ride.title,
+        ride.memo,
+        ride.location,
+        bikes[ride.bikeId]?.name,
+        rideLabel("weather", ride.weather),
+        rideLabel("road", ride.road),
+        rideLabel("intensity", ride.intensity),
+        ...(ride.tags || []),
+      ].join(" "));
       return (filters.bike === "all" || ride.bikeId === filters.bike) &&
         (filters.weather === "all" || ride.weather === filters.weather) &&
         (filters.road === "all" || ride.road === filters.road) &&
         (filters.intensity === "all" || ride.intensity === filters.intensity) &&
-        ridePeriodMatches(ride.date, filters.period) &&
+        ridePeriodMatches(ride.date, filters) &&
         (!filters.query || haystack.includes(filters.query));
     });
     const sorted = matched.slice().sort((a, b) => {
@@ -4065,7 +4754,12 @@ function setupPhone(phone, initialTarget = "garage") {
     if (!container) return;
     const chips = [];
     ["bike", "weather", "road", "intensity", "period"].forEach((key) => {
-      if (filters[key] !== "all") chips.push({ key, label: rideLabel(key, filters[key]) });
+      if (filters[key] !== "all") {
+        const label = key === "period" && filters[key] === "custom"
+          ? `期間: ${formatDisplayDate(filters.from, unitSettings.dateFormat)} 〜 ${formatDisplayDate(filters.to, unitSettings.dateFormat)}`
+          : rideLabel(key, filters[key]);
+        chips.push({ key, label });
+      }
     });
     if (filters.sort !== "newest") chips.push({ key: "sort", label: rideLabel("sort", filters.sort) });
     if (filters.query) chips.push({ key: "query", label: `検索: ${filters.query}` });
@@ -4111,6 +4805,10 @@ function setupPhone(phone, initialTarget = "garage") {
     });
     const search = phone.querySelector(".js-ride-search");
     if (search) search.value = "";
+    const { min, max } = rideDateBounds();
+    setCustomPeriodDate("from", min);
+    setCustomPeriodDate("to", max);
+    updateCustomPeriodVisibility();
     renderRideList();
   };
 
@@ -4358,9 +5056,9 @@ function setupPhone(phone, initialTarget = "garage") {
     renderNotifications();
   };
 
-  const openMaintenanceRecordSheet = (itemId = "") => {
+  const openMaintenanceRecordSheet = (itemId = "", bikeId = "") => {
     const item = findMaintenanceItem(itemId);
-    const selectedBike = item?.bikeId || (maintenanceBikeFilter !== "all" && bikes[maintenanceBikeFilter] ? maintenanceBikeFilter : preferredBikeId);
+    const selectedBike = item?.bikeId || (bikeId && bikes[bikeId] ? bikeId : (maintenanceBikeFilter !== "all" && bikes[maintenanceBikeFilter] ? maintenanceBikeFilter : preferredBikeId));
     const selectedPart = item?.part || "chain";
     const distance = item?.currentKm ?? parseNumber(bikes[selectedBike]?.distance);
     openDynamicSheet("maintenance-record", "整備記録", `
@@ -4698,10 +5396,14 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const choiceSheet = (name, title, fieldName, options, message) => openDynamicSheet(name, title, `
     <div class="form-grid">
-      <div class="filter-chip-group single-choice" data-choice="${fieldName}">
-        ${options.map((option) => `<button class="filter-chip ${option === themeMode ? "active" : ""}" data-value="${option}" type="button">${option}</button>`).join("")}
+      <div class="filter-chip-group single-choice" data-choice="${fieldName}" data-value="${fieldName === "theme" ? themeMode : ""}">
+        ${options.map((option) => {
+          const value = typeof option === "object" ? option.value : option;
+          const label = typeof option === "object" ? option.label : option;
+          return `<button class="filter-chip ${value === themeMode ? "active" : ""}" data-value="${value}" type="button">${label}<i data-lucide="check"></i></button>`;
+        }).join("")}
       </div>
-      <button class="primary-action js-choice-save" data-message="${message}" type="button">保存する</button>
+      <button class="primary-action full js-choice-save" data-message="${message}" type="button">保存する</button>
     </div>
   `, "simple-info-sheet");
 
@@ -4801,7 +5503,16 @@ function setupPhone(phone, initialTarget = "garage") {
     if (data) openDynamicSheet(type, data[0], data[1], "simple-info-sheet");
   };
 
-  const openBikeList = () => openDynamicSheet("bike-list", "登録バイク一覧", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<article class="settings-row"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>${bike.distance} km</p></div><button class="text-action js-edit-listed-bike" data-bike-id="${key}" type="button">編集</button></article>`).join("")}</div>`, "bike-list-sheet");
+  const openBikeList = () => openDynamicSheet("bike-list", "ホーム表示の管理", `
+    <div class="bike-list-sheet bike-management-list reorder-list">
+      <button class="settings-row bike-management-add js-add-bike" type="button">
+        <i data-lucide="plus-circle"></i>
+        <div><h3>バイクを追加</h3><p>新しいバイクを登録します</p></div>
+        <i data-lucide="chevron-right"></i>
+      </button>
+      ${orderedBikeEntries().map(([key, bike], index) => `<article class="settings-row bike-management-row reorder-item" data-bike-id="${key}"><button class="bike-management-handle js-reorder-handle" type="button" aria-label="${displayBikeName(key, bike.name)}を並び替え">≡</button><div><h3>${displayBikeName(key, bike.name)}</h3><p>${index + 1}番目に表示</p></div><button class="text-action js-edit-listed-bike" data-bike-id="${key}" type="button">カード編集</button></article>`).join("")}
+    </div>
+  `, "bike-list-sheet");
   const openMainBikePicker = () => openDynamicSheet("main-bike", "メインバイク設定", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<button class="settings-row js-pick-main-bike" data-bike-id="${key}" type="button"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>${bike.distance} km</p></div><i data-lucide="chevron-right"></i></button>`).join("")}</div>`, "bike-list-sheet");
 
   const entryScreen = () => phone.querySelector('[data-screen="entry"]');
@@ -5002,7 +5713,7 @@ function setupPhone(phone, initialTarget = "garage") {
     showToast("よく使うバイクを保存しました");
   };
 
-  const openMyBikeMenu = () => openDynamicSheet("my-bike-menu", "GARAGE操作", `
+  const openMyBikeMenu = () => openDynamicSheet("my-bike-menu", "バイク管理", `
     <div class="sheet-actions action-stack">
       <button class="settings-row js-reorder-bikes" type="button"><i data-lucide="arrow-up-down"></i><div><h3>並び替え</h3><p>ホームの表示順を変更します</p></div><i data-lucide="chevron-right"></i></button>
       <button class="settings-row js-add-bike" type="button"><i data-lucide="plus-circle"></i><div><h3>バイクを追加</h3><p>新しいバイクを登録します</p></div><i data-lucide="chevron-right"></i></button>
@@ -5100,7 +5811,13 @@ function setupPhone(phone, initialTarget = "garage") {
     list.classList.remove("is-dragging");
     reorderDrag = null;
     updateReorderLabels(list);
-    if (moved || finalizedMove || getReorderOrder(list).join("|") !== bikeOrder.join("|")) {
+    const changed = moved || finalizedMove || getReorderOrder(list).join("|") !== bikeOrder.join("|");
+    if (changed && list.classList.contains("bike-management-list")) {
+      commitReorderList(list);
+      showToast("並び順を更新しました");
+      return;
+    }
+    if (changed) {
       list.dataset.reorderChanged = "true";
     }
   };
@@ -5121,6 +5838,11 @@ function setupPhone(phone, initialTarget = "garage") {
   }));
 
   phone.addEventListener("click", (event) => {
+    const rideSearch = event.target.closest(".ride-search");
+    if (rideSearch) {
+      rideSearch.querySelector(".js-ride-search")?.focus({ preventScroll: true });
+      return;
+    }
     const actionMenuItem = event.target.closest("[data-action-menu-index]");
     if (actionMenuItem) {
       const handler = actionMenuHandlers[Number(actionMenuItem.dataset.actionMenuIndex)];
@@ -5135,12 +5857,19 @@ function setupPhone(phone, initialTarget = "garage") {
     }
     if (event.target.closest(".priority-alert-bar")) return scrollToPriorityAlertBike(event.target.closest(".priority-alert-bar"));
     if (event.target.closest(".js-my-bike-menu")) return openMyBikeMenu();
-    if (event.target.closest(".js-add-bike")) return openBikeForm("add", "");
+    const bikeMaintenanceChip = event.target.closest(".js-bike-maintenance-chip");
+    if (bikeMaintenanceChip) return openBikeMaintenanceQuickSheet(bikeMaintenanceChip.dataset.bikeId, bikeMaintenanceChip.dataset.itemId);
+    const bikeCardAdd = event.target.closest(".js-bike-card-add");
+    if (bikeCardAdd) return openBikeCardRecordMenu(bikeCardAdd.dataset.bikeId);
+    if (event.target.closest(".js-add-bike")) {
+      closeAllSheets();
+      return openBikeForm("add", "");
+    }
     if (event.target.closest(".js-reorder-bikes")) return openReorderBikes();
     if (event.target.closest(".js-bike-order-up")) return moveBikeOrder(event.target.closest(".js-bike-order-up").dataset.bikeId, -1);
     if (event.target.closest(".js-bike-order-down")) return moveBikeOrder(event.target.closest(".js-bike-order-down").dataset.bikeId, 1);
-    if (event.target.closest(".js-edit-bike")) return openBikeInfoEditSheet(currentBikeId);
-    if (event.target.closest(".js-bike-actions")) return openBikeActionMenu();
+    if (event.target.closest(".js-edit-bike")) return openBikeActionMenu(currentBikeId);
+    if (event.target.closest(".js-bike-actions")) return openBikeActionMenu(currentBikeId);
     if (event.target.closest(".js-maintenance-record")) return openMaintenanceRecordSheet();
     if (event.target.closest(".js-maintenance-help")) return openSimpleInfoSheet("maintenanceHelp");
     if (event.target.closest(".js-cost-info")) return openSimpleInfoSheet("costInfo");
@@ -5162,6 +5891,10 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-save-units")) return persistUnitSettings();
     if (event.target.closest(".js-export-backup")) return exportBackup();
     if (event.target.closest(".js-import-backup")) return phone.querySelector(".js-backup-file")?.click();
+    if (event.target.closest(".js-strava-connect")) return connectStrava();
+    if (event.target.closest(".js-strava-sync-now")) return syncStravaActivities();
+    if (event.target.closest(".js-strava-disconnect")) return disconnectStrava();
+    if (event.target.closest(".js-save-strava-gear-map")) return saveStravaGearMapSelections();
     if (event.target.closest(".js-reset-data")) {
       if (!confirm("すべてのデータを削除します。この操作は元に戻せません。よろしいですか？")) return;
       resetAppData();
@@ -5169,6 +5902,38 @@ function setupPhone(phone, initialTarget = "garage") {
       return showToast("データを初期化しました");
     }
     if (event.target.closest(".js-save-bike-info")) return saveBikeInfo();
+    if (event.target.closest(".js-bike-edit-menu")) {
+      const button = event.target.closest(".js-bike-edit-menu");
+      const bikeId = button.closest("[data-bike-id]")?.dataset.bikeId || currentBikeId;
+      closeAllSheets();
+      return openBikeEditSection(button.dataset.editSection, bikeId);
+    }
+    if (event.target.closest(".js-save-home-card")) {
+      const sheet = event.target.closest(".bike-home-card-sheet");
+      const bikeId = sheet?.dataset.bikeId;
+      const name = sheet?.querySelector('[name="cardName"]')?.value.trim();
+      if (bikeId && bikes[bikeId] && name) bikes[bikeId].name = name;
+      refreshBikeCards();
+      setDetailBike(bikeId || currentBikeId);
+      saveAppData();
+      closeAllSheets();
+      return showToast("ホームカードを保存しました");
+    }
+    if (event.target.closest(".js-save-bike-ride-data")) return saveBikeRideData();
+    if (event.target.closest(".js-save-bike-maintenance")) return saveBikeMaintenanceEdit();
+    if (event.target.closest(".js-home-display-reorder")) {
+      closeAllSheets();
+      return openReorderBikes();
+    }
+    if (event.target.closest(".js-home-display-main-bike")) {
+      const bikeId = event.target.closest("[data-bike-id]")?.dataset.bikeId || currentBikeId;
+      return setMainBike(bikeId);
+    }
+    if (event.target.closest(".js-home-card-edit")) {
+      const bikeId = event.target.closest("[data-bike-id]")?.dataset.bikeId || currentBikeId;
+      closeAllSheets();
+      return openHomeCardEditSheet(bikeId);
+    }
     if (event.target.closest(".js-component-detail")) return openComponentSheet(event.target.closest(".js-component-detail").dataset.componentId);
     if (event.target.closest(".js-component-check")) return openComponentCheckSheet(event.target.closest(".js-component-check").dataset.componentId);
     if (event.target.closest(".js-component-service")) return markComponentNeedsService(event.target.closest(".js-component-service").dataset.componentId);
@@ -5248,14 +6013,19 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-maintenance-snooze-custom-save")) return saveCustomSnooze();
     const maintenanceCard = event.target.closest(".maintenance-card");
     if (maintenanceCard && !event.target.closest("button, a, input, select, textarea")) return openMaintenanceCheckSheet(maintenanceCard.dataset.itemId);
-    if (event.target.closest(".js-edit-listed-bike")) return openBikeForm("edit", event.target.closest(".js-edit-listed-bike").dataset.bikeId);
+    if (event.target.closest(".js-edit-listed-bike")) {
+      const bikeId = event.target.closest(".js-edit-listed-bike").dataset.bikeId;
+      currentBikeId = bikeId;
+      closeAllSheets();
+      return openHomeCardEditSheet(bikeId);
+    }
     if (event.target.closest(".js-pick-main-bike")) return setMainBike(event.target.closest(".js-pick-main-bike").dataset.bikeId, "メインバイクを更新しました");
     if (event.target.closest(".js-simple-save")) { const msg = event.target.closest(".js-simple-save").dataset.message; closeAllSheets(); return showToast(msg); }
     if (event.target.closest(".js-choice-save")) {
       const button = event.target.closest(".js-choice-save");
       const choice = button.closest(".bottom-sheet")?.querySelector("[data-choice]");
       if (choice?.dataset.choice === "theme") {
-        applyTheme(choice.querySelector(".filter-chip.active")?.dataset.value || "ダーク");
+        applyTheme(choice.dataset.value || choice.querySelector(".filter-chip.active")?.dataset.value || "garage-dark");
       }
       closeAllSheets();
       return showToast(button.dataset.message);
@@ -5264,14 +6034,15 @@ function setupPhone(phone, initialTarget = "garage") {
     const setting = event.target.closest("[data-setting]");
     if (setting && !event.target.closest(".toggle-switch")) {
       const type = setting.dataset.setting;
-      if (type === "integration") return openSimpleInfoSheet("integration");
+      if (type === "integration") return openStravaIntegrationSheet();
+      if (type === "strava-sync") return openStravaSyncSheet();
       if (type === "bike-list") return openBikeList();
       if (type === "main-bike") return openMainBikePicker();
       if (type === "cycles") return openMaintenanceCycleSheet();
       if (type === "preferred-bike") return openPreferredBikeSheet();
       if (type === "units") return openUnitSettingsSheet();
       if (type === "backup") return openBackupSheet();
-      if (type === "theme") return choiceSheet("theme", "表示テーマ", "theme", ["ダーク", "ライト", "システム"], "表示テーマを更新しました");
+      if (type === "theme") return choiceSheet("theme", "表示テーマ", "theme", THEME_OPTIONS, "表示テーマを更新しました");
       if (type === "notify-time") return openDynamicSheet("notify-time", "通知時間", `<div class="form-grid"><label class="form-field"><span>通知時間</span><input type="time" value="20:00"></label><button class="primary-action js-simple-save" data-message="通知時間を更新しました" type="button">保存する</button></div>`, "simple-info-sheet");
       return openSimpleInfoSheet(type);
     }
@@ -5279,14 +6050,18 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".toggle-switch")) {
       const toggle = event.target.closest(".toggle-switch");
       const row = toggle.closest("[data-setting]");
-      if (row?.dataset.setting === "integration") return openSimpleInfoSheet("integration");
+      if (row?.dataset.setting === "integration") return openStravaIntegrationSheet();
       toggle.classList.toggle("active");
       toggle.setAttribute("aria-checked", toggle.classList.contains("active") ? "true" : "false");
       return showToast("設定を更新しました");
     }
 
     if (event.target.closest(".js-notification-trigger")) return openSheet("notifications");
-    if (event.target.closest(".js-ride-filter-trigger")) return openSheet("ride-filter");
+    if (event.target.closest(".js-ride-filter-trigger")) {
+      initializeCustomPeriodFilters();
+      updateCustomPeriodVisibility();
+      return openSheet("ride-filter");
+    }
     const closeButton = event.target.closest(".js-close-sheet");
     if (closeButton) {
       const reorderList = closeButton.closest(".reorder-list");
@@ -5315,6 +6090,8 @@ function setupPhone(phone, initialTarget = "garage") {
     if (filterChip) {
       const group = filterChip.closest(".filter-chip-group");
       group.querySelectorAll(".filter-chip").forEach((chip) => chip.classList.toggle("active", chip === filterChip));
+      group.dataset.value = filterChip.dataset.value || "";
+      if (group.dataset.filterGroup === "period") updateCustomPeriodVisibility();
       return;
     }
     if (event.target.closest(".js-filter-apply")) { applyRideViewFilters(true); return closeAllSheets(); }
@@ -5328,6 +6105,7 @@ function setupPhone(phone, initialTarget = "garage") {
       } else {
         const defaultValue = key === "sort" ? "newest" : "all";
         phone.querySelectorAll(`[data-filter-group="${key}"] .filter-chip`).forEach((chip) => chip.classList.toggle("active", chip.dataset.value === defaultValue));
+        if (key === "period") updateCustomPeriodVisibility();
       }
       renderRideList();
       return;
@@ -5544,6 +6322,10 @@ function setupPhone(phone, initialTarget = "garage") {
   });
 
   phone.addEventListener("change", (event) => {
+    const customDate = event.target.closest(".js-custom-period-date");
+    if (customDate) return setCustomPeriodDate(customDate.dataset.bound, customDate.value);
+    const customWheel = event.target.closest(".js-custom-period-wheel");
+    if (customWheel) return syncCustomPeriodFromWheel(customWheel.dataset.bound);
     const input = event.target.closest(".js-backup-file");
     if (!input) return;
     importBackup(input.files?.[0]);
@@ -5560,6 +6342,10 @@ function setupPhone(phone, initialTarget = "garage") {
       saveSaleData();
       refreshSalePreview();
     }
+  });
+
+  phone.addEventListener("search", (event) => {
+    if (event.target.closest(".js-ride-search")) renderRideList();
   });
 
   phone.addEventListener("pointerdown", (event) => {
@@ -5654,17 +6440,19 @@ function setupPhone(phone, initialTarget = "garage") {
     .forEach((button) => button.addEventListener("click", () => button.classList.toggle("active")));
   setupMaintenanceFilter();
   window.matchMedia?.("(prefers-color-scheme: light)").addEventListener?.("change", () => {
-    if (themeMode === "システム") applyTheme("システム");
+    if (themeMode === "system") applyTheme("system");
   });
   loadAppData();
   saveAppData();
-  applyTheme("ダーク");
+  applyTheme(themeMode);
   updateGarageNameDisplay();
   refreshBikeCards();
   updateEntryBikeChoice();
+  initializeCustomPeriodFilters();
   resetRideViewFilters();
   setCostView("all");
   applyUnitDisplays();
+  refreshStravaSettingsRows();
   [...phone.querySelectorAll(".screen")].forEach((screen) => screen.classList.remove("active"));
   setActiveScreen(initialTarget, { track: false, replaceHistory: true });
   window.lucide?.createIcons();

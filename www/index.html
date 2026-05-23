@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Bike Garage</title>
     <link rel="manifest" href="./manifest.json" />
-    <meta name="theme-color" content="#02070c" />
+    <meta name="theme-color" content="#05070b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Bike Garage" />
@@ -13,11 +13,11 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=89" />
+    <link rel="stylesheet" href="./styles.css?v=120" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
-    <script src="./script.js?v=89" defer></script>
+    <script src="./script.js?v=120" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -34,21 +34,17 @@
           </header>
 
           <section class="garage-section">
-            <div class="section-head">
-              <div class="garage-title">
-                <h2>GARAGE</h2>
-                <span>所有バイク</span>
-              </div>
-              <button class="icon-button js-my-bike-menu" type="button" aria-label="GARAGE操作"><i data-lucide="more-horizontal"></i></button>
-            </div>
-
             <article class="bike-showcase selected nav-target" data-target="detail" data-bike="new-road">
               <img src="./assets/bikes/new-road-pro.png" alt="ロードバイク" />
               <div class="bike-showcase-body">
-                <h3>NEW ROAD PRO</h3>
-                <div class="bike-mini-grid">
-                  <div><small>総走行距離</small><strong>5,246 km</strong></div>
-                  <div><small>次回整備</small><b class="blue"><i data-lucide="wrench"></i>チェーン注油</b><em>あと 154 km</em></div>
+                <div class="bike-card-title">
+                  <h3>NEW ROAD PRO</h3>
+                  <span class="maintenance-chip status-blue"><i data-lucide="wrench"></i><span><small>チェーン</small><b><span class="maintenance-chip-prefix">整備まで</span>154km</b></span></span>
+                </div>
+                <div class="bike-support-stats">
+                  <div><small>今月走行</small><strong>214 km</strong></div>
+                  <div><small>総走行</small><strong>5,246 km</strong></div>
+                  <div><small>年間維持費</small><strong>¥30,640</strong></div>
                 </div>
               </div>
             </article>
@@ -56,10 +52,14 @@
             <article class="bike-showcase nav-target" data-target="detail" data-bike="aero-rs">
               <img src="./assets/bikes/aero-rs.png" alt="エアロロード" />
               <div class="bike-showcase-body">
-                <h3>AERO RS</h3>
-                <div class="bike-mini-grid">
-                  <div><small>総走行距離</small><strong>3,214 km</strong></div>
-                  <div><small>次回整備</small><b class="green"><i data-lucide="wrench"></i>ブレーキ点検</b><em>あと 320 km</em></div>
+                <div class="bike-card-title">
+                  <h3>AERO RS</h3>
+                  <span class="maintenance-chip status-blue"><i data-lucide="wrench"></i><span><small>ブレーキ</small><b><span class="maintenance-chip-prefix">整備まで</span>320km</b></span></span>
+                </div>
+                <div class="bike-support-stats">
+                  <div><small>今月走行</small><strong>168 km</strong></div>
+                  <div><small>総走行</small><strong>3,214 km</strong></div>
+                  <div><small>年間維持費</small><strong>¥18,420</strong></div>
                 </div>
               </div>
             </article>
@@ -67,10 +67,14 @@
             <article class="bike-showcase nav-target" data-target="detail" data-bike="climb-sl">
               <img src="./assets/bikes/climb-sl.png" alt="クライムバイク" />
               <div class="bike-showcase-body">
-                <h3>CLIMB SL</h3>
-                <div class="bike-mini-grid">
-                  <div><small>総走行距離</small><strong>1,128 km</strong></div>
-                  <div><small>次回整備</small><b class="amber"><i data-lucide="wrench"></i>タイヤ交換</b><em>優先確認</em></div>
+                <div class="bike-card-title">
+                  <h3>CLIMB SL</h3>
+                  <span class="maintenance-chip status-orange"><i data-lucide="wrench"></i><span><small>タイヤ</small><b>要確認</b></span></span>
+                </div>
+                <div class="bike-support-stats">
+                  <div><small>今月走行</small><strong>86 km</strong></div>
+                  <div><small>総走行</small><strong>1,128 km</strong></div>
+                  <div><small>年間維持費</small><strong>¥12,760</strong></div>
                 </div>
               </div>
             </article>
@@ -122,7 +126,6 @@
             <div>
               <h2 class="detail-bike-name">NEW ROAD PRO</h2>
             </div>
-            <button class="edit-button js-edit-bike" type="button" aria-label="編集"><i data-lucide="pencil"></i></button>
           </section>
 
           <section class="detail-stats">
@@ -160,7 +163,7 @@
           <section class="ride-toolbar" aria-label="ライド検索">
             <label class="ride-search">
               <i data-lucide="search"></i>
-              <input class="js-ride-search" type="search" placeholder="ライド名・メモ・場所で検索" autocomplete="off" />
+              <input id="ride-search-input" class="js-ride-search" type="search" placeholder="ライド名・メモ・場所で検索" aria-label="ライド履歴を検索" autocomplete="off" inputmode="search" enterkeyhint="search" />
             </label>
             <div class="active-filter-chips" aria-label="現在の条件"></div>
           </section>
@@ -269,19 +272,19 @@
           </header>
 
           <section class="settings-section">
-            <h2>基本設定</h2>
+            <h2>バイク管理</h2>
             <div class="settings-list">
               <button class="settings-row" type="button" data-setting="preferred-bike"><i data-lucide="bike"></i><div><h3>よく使うバイク</h3><p>ライド登録時に初期選択するバイク</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="theme"><i data-lucide="palette"></i><div><h3>表示テーマ</h3><p>ガレージUIの表示設定</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="bike"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="cycles"><i data-lucide="settings-2"></i><div><h3>パーツ周期</h3><p>交換目安と警告距離</p></div><i data-lucide="chevron-right"></i></button>
             </div>
           </section>
 
           <section class="settings-section">
-            <h2>バイク管理</h2>
+            <h2>基本設定</h2>
             <div class="settings-list">
-              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="bike"></i><div><h3>登録バイク一覧</h3><p>所有バイクの追加・編集</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="cycles"><i data-lucide="settings-2"></i><div><h3>パーツ初期値設定</h3><p>交換目安と警告距離</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="theme"><i data-lucide="palette"></i><div><h3>表示テーマ</h3><p>ガレージUIの表示設定</p></div><i data-lucide="chevron-right"></i></button>
             </div>
           </section>
 
@@ -299,7 +302,7 @@
             <h2>連携</h2>
             <div class="settings-list">
               <button class="settings-row" type="button" data-setting="integration"><i data-lucide="activity"></i><div><h3>Strava連携</h3><p>ライドデータを取り込む</p></div><strong class="connection-status">未連携</strong></button>
-              <button class="settings-row" type="button" data-setting="integration"><i data-lucide="refresh-cw"></i><div><h3>データ同期</h3><p>最終同期：今日 8:42</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="strava-sync"><i data-lucide="refresh-cw"></i><div><h3>データ同期</h3><p>最終同期: 未実行</p></div><i data-lucide="chevron-right"></i></button>
             </div>
           </section>
 
@@ -411,7 +414,38 @@
             <button class="filter-chip" data-value="this-month">今月</button>
             <button class="filter-chip" data-value="last-month">先月</button>
             <button class="filter-chip" data-value="last-30">直近30日</button>
+            <button class="filter-chip" data-value="custom">任意</button>
           </div>
+          <section class="custom-period-panel" data-custom-period-panel hidden>
+            <div class="custom-period-head">
+              <h3>任意の期間</h3>
+              <span data-custom-period-summary>開始日と終了日を選択</span>
+            </div>
+            <div class="date-range-calendars">
+              <label>
+                <span>開始日</span>
+                <input class="js-custom-period-date" data-bound="from" type="date">
+              </label>
+              <label>
+                <span>終了日</span>
+                <input class="js-custom-period-date" data-bound="to" type="date">
+              </label>
+            </div>
+            <div class="date-wheel-grid" aria-label="年月日をスクロールして選択">
+              <div class="date-wheel-set" data-bound="from">
+                <strong>開始</strong>
+                <select class="js-custom-period-wheel" data-bound="from" data-unit="year" aria-label="開始年"></select>
+                <select class="js-custom-period-wheel" data-bound="from" data-unit="month" aria-label="開始月"></select>
+                <select class="js-custom-period-wheel" data-bound="from" data-unit="day" aria-label="開始日"></select>
+              </div>
+              <div class="date-wheel-set" data-bound="to">
+                <strong>終了</strong>
+                <select class="js-custom-period-wheel" data-bound="to" data-unit="year" aria-label="終了年"></select>
+                <select class="js-custom-period-wheel" data-bound="to" data-unit="month" aria-label="終了月"></select>
+                <select class="js-custom-period-wheel" data-bound="to" data-unit="day" aria-label="終了日"></select>
+              </div>
+            </div>
+          </section>
           <div class="filter-chip-group" data-filter-group="sort">
             <h3>並び替え</h3>
             <button class="filter-chip active" data-value="newest">新しい順</button>
@@ -438,7 +472,7 @@
             });
             return;
           }
-          navigator.serviceWorker.register("./service-worker.js").catch((error) => {
+          navigator.serviceWorker.register("./service-worker.js?v=120").catch((error) => {
             console.warn("Service worker registration failed:", error);
           });
         });
