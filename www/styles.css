@@ -31,6 +31,13 @@
   --photoOverlay: linear-gradient(180deg, rgba(2, 7, 12, 0) 0%, rgba(2, 7, 12, 0) 38%, rgba(2, 7, 12, .44) 72%, rgba(2, 7, 12, .86) 100%);
   --chipText: #edf7ff;
   --chipStrong: #f5fbff;
+  --searchBackground: rgba(255, 255, 255, .045);
+  --searchBackgroundFocus: rgba(255, 255, 255, .072);
+  --searchBorder: rgba(154, 177, 193, .18);
+  --searchBorderFocus: rgba(96, 165, 250, .58);
+  --searchText: var(--textPrimary);
+  --searchPlaceholder: #8b97a3;
+  --searchIcon: var(--textSecondary);
   --bikeCardTitleText: #f5f7fa;
   --bikeCardSubText: rgba(244, 247, 248, .64);
   --addButtonBackground:
@@ -38,6 +45,12 @@
     rgba(255, 255, 255, .035);
   --addIconBackground: linear-gradient(135deg, #f5fbff, #9ed1ff);
   --addIconText: #061018;
+  --costText: #f5f7fa;
+  --costMuted: #aeb8c2;
+  --costStrong: #ffffff;
+  --costAccent: #66b5ff;
+  --costTabText: #b5c1cc;
+  --costTabActiveText: #66b5ff;
   --bg: var(--background);
   --panel: var(--surface);
   --panel-2: var(--surfaceElevated);
@@ -130,13 +143,36 @@ button { color: inherit; }
   --photoOverlay: linear-gradient(180deg, rgba(2, 7, 12, 0) 0%, rgba(2, 7, 12, 0) 38%, rgba(2, 7, 12, .44) 72%, rgba(2, 7, 12, .86) 100%);
   --chipText: #48515b;
   --chipStrong: #202124;
+  --searchBackground: #ffffff;
+  --searchBackgroundFocus: #ffffff;
+  --searchBorder: #d8d2c8;
+  --searchBorderFocus: color-mix(in srgb, var(--accent) 66%, var(--border));
+  --searchText: #202124;
+  --searchPlaceholder: #6f7780;
+  --searchIcon: #68727c;
   --bikeCardTitleText: #202124;
   --bikeCardSubText: #5f6368;
   --addButtonBackground: #fffefe;
   --addIconBackground: #eef6ff;
   --addIconText: var(--accent);
+  --costText: #202124;
+  --costMuted: #56616b;
+  --costStrong: #111820;
+  --costAccent: #2f7ec4;
+  --costTabText: #5f6c77;
+  --costTabActiveText: #1f75bd;
   background: var(--screenTexture);
   box-shadow: 0 28px 90px rgba(9, 22, 34, 0.24);
+}
+
+.phone.theme-calm-white {
+  --searchBackground: #ffffff;
+  --searchBackgroundFocus: #ffffff;
+  --searchBorder: #d8d2c8;
+  --searchBorderFocus: color-mix(in srgb, var(--accent) 66%, var(--border));
+  --searchText: #202124;
+  --searchPlaceholder: #6f7780;
+  --searchIcon: #68727c;
 }
 
 .screen {
@@ -160,6 +196,16 @@ button { color: inherit; }
   height: 100%;
   min-height: 0;
   padding-top: 0;
+}
+
+.screen[data-screen="entry"] {
+  padding-top: 28px;
+  padding-top: max(28px, calc(env(safe-area-inset-top) + 10px));
+}
+
+.screen[data-screen="entry"] .detail-header {
+  min-height: 48px;
+  margin-bottom: 10px;
 }
 
 .app-header,
@@ -269,6 +315,28 @@ button { color: inherit; }
   align-items: center;
   gap: 8px;
 }
+.screen[data-screen="rides"] .header-actions {
+  gap: 0;
+  transform: translateY(7px);
+}
+.screen[data-screen="rides"] .header-actions .icon-button {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border-radius: 9px;
+}
+.screen[data-screen="rides"] .header-actions .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+.screen[data-screen="rides"] .header-actions .nav-target {
+  position: relative;
+  left: 7px;
+}
+.screen[data-screen="rides"] .header-actions .js-ride-sort-trigger {
+  position: relative;
+  left: 3.5px;
+}
 
 .icon-button svg,
 .text-action svg,
@@ -299,6 +367,14 @@ button { color: inherit; }
   color: var(--blue);
   font-weight: 800;
   white-space: nowrap;
+}
+.screen[data-screen="rides"] .header-actions .text-action {
+  gap: 2px;
+  font-size: 12.8px;
+}
+.screen[data-screen="rides"] .header-actions .text-action svg {
+  width: 15px;
+  height: 15px;
 }
 
 .section-head {
@@ -665,6 +741,7 @@ h2 {
   background: color-mix(in srgb, var(--maintenance-chip-accent) 3%, rgba(5, 10, 16, .36));
   box-shadow: none;
   opacity: .92;
+  transform: translate(4px, -3px);
 }
 
 .bike-card-title .maintenance-chip > i,
@@ -3301,15 +3378,15 @@ meter::-webkit-meter-optimum-value { background: var(--green); }
   align-items: center;
   gap: 8px;
   padding: 0 12px;
-  border: 1px solid rgba(154, 177, 193, .18);
+  border: 1px solid var(--searchBorder);
   border-radius: 12px;
-  background: rgba(255,255,255,.035);
-  color: var(--muted);
+  background: var(--searchBackground);
+  color: var(--searchIcon);
   cursor: text;
 }
 .ride-search:focus-within {
-  border-color: rgba(96, 165, 250, .58);
-  background: rgba(255,255,255,.06);
+  border-color: var(--searchBorderFocus);
+  background: var(--searchBackgroundFocus);
 }
 .ride-search svg {
   width: 18px;
@@ -3320,12 +3397,13 @@ meter::-webkit-meter-optimum-value { background: var(--green); }
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--searchText);
   font-size: 13px;
+  caret-color: var(--accent);
   -webkit-user-select: text;
   user-select: text;
 }
-.ride-search input::placeholder { color: #788590; }
+.ride-search input::placeholder { color: var(--searchPlaceholder); opacity: 1; }
 .active-filter-chips {
   display: flex;
   flex-wrap: wrap;
@@ -3627,8 +3705,12 @@ input[readonly] {
 }
 .cost-lead {
   margin: -6px 0 14px;
-  color: var(--muted);
+  color: var(--costMuted);
   font-size: 13px;
+}
+
+.cost-lead:empty {
+  display: none;
 }
 .cost-bike-tabs {
   display: flex;
@@ -3647,14 +3729,14 @@ input[readonly] {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(255,255,255,.03);
-  color: var(--muted);
+  color: var(--costMuted);
   font-weight: 800;
   white-space: nowrap;
 }
 .cost-bike-tabs .active {
-  border-color: var(--blue);
-  background: rgba(22,135,255,.24);
-  color: var(--blue);
+  border-color: var(--costAccent);
+  background: color-mix(in srgb, var(--costAccent) 24%, transparent);
+  color: var(--costAccent);
 }
 .subtle-icon {
   background: rgba(255,255,255,.025);
@@ -3694,7 +3776,58 @@ input[readonly] {
   color: var(--block-color);
 }
 .maintenance-block h2 a { margin-left: auto; color: var(--blue); font-size: 13px; }
-.maintenance-block h2 span { min-width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 50%; background: rgba(255,255,255,.08); }
+.maintenance-block-toggle {
+  width: 100%;
+  min-height: 36px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 900;
+  text-align: left;
+}
+.maintenance-block-toggle i:first-child {
+  width: 20px;
+  height: 20px;
+}
+.maintenance-block-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.maintenance-block-count {
+  min-width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255,255,255,.08);
+  font-size: 13px;
+}
+.maintenance-block-chevron {
+  width: 18px;
+  height: 18px;
+  color: color-mix(in srgb, var(--block-color) 78%, white);
+  transition: transform .18s ease;
+}
+.maintenance-block.is-collapsed {
+  padding-bottom: 12px;
+}
+.maintenance-block.is-collapsed h2 {
+  margin-bottom: 0;
+}
+.maintenance-block.is-collapsed .maintenance-block-chevron {
+  transform: rotate(180deg);
+}
+.maintenance-block-items {
+  display: grid;
+  gap: 0;
+}
 .maintenance-block.urgent { --block-color: var(--red); }
 .maintenance-block.warn { --block-color: var(--amber); }
 .maintenance-block.schedule { --block-color: var(--blue); }
@@ -3761,49 +3894,6 @@ input[readonly] {
   margin-right: 4px;
   vertical-align: -2px;
 }
-.maintenance-focus-card {
-  margin: 0 0 12px;
-  padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background:
-    linear-gradient(120deg, rgba(255,255,255,.045), transparent 44%),
-    rgba(7, 17, 25, .88);
-}
-.maintenance-focus-main {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr);
-  align-items: center;
-  gap: 11px;
-}
-.maintenance-focus-main > i {
-  width: 26px;
-  height: 26px;
-}
-.maintenance-focus-main.green > i { color: var(--green); }
-.maintenance-focus-main.blue > i { color: var(--blue); }
-.maintenance-focus-main.amber > i { color: var(--amber); }
-.maintenance-focus-main.orange > i { color: var(--orange); }
-.maintenance-focus-main.red > i { color: var(--red); }
-.maintenance-focus-main span {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 900;
-}
-.maintenance-focus-main h2 {
-  margin: 3px 0 0;
-  overflow: hidden;
-  font-size: 17px;
-  line-height: 1.22;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.maintenance-focus-main p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
 .maintenance-summary-card {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3820,6 +3910,12 @@ input[readonly] {
   background:
     linear-gradient(140deg, rgba(255,255,255,.045), transparent 46%),
     rgba(4, 13, 20, .7);
+  cursor: pointer;
+}
+.maintenance-summary-card article:focus-visible,
+.maintenance-summary-card article.active {
+  border-color: color-mix(in srgb, var(--blue) 58%, rgba(255,255,255,.18));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent);
 }
 .maintenance-summary-card i {
   width: 17px;
@@ -3872,6 +3968,31 @@ input[readonly] {
   border-color: rgba(154, 177, 193, .36);
   background: rgba(154, 177, 193, .12);
   color: var(--text);
+}
+.maintenance-focus-card {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--blue) 34%, rgba(255,255,255,.08));
+  border-radius: 10px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--blue) 14%, transparent), transparent 56%),
+    rgba(5, 14, 22, .72);
+}
+.maintenance-focus-card i {
+  width: 18px;
+  height: 18px;
+  color: var(--blue);
+}
+.maintenance-focus-card p {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.45;
 }
 .maintenance-card.maintenance-item {
   display: block;
@@ -3964,16 +4085,19 @@ input[readonly] {
   line-height: 1.45;
 }
 .maintenance-card .maintenance-actions {
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-inline: -13px;
   padding-bottom: 1px;
-  scrollbar-width: none;
 }
 .maintenance-card .maintenance-actions::-webkit-scrollbar { display: none; }
 .maintenance-card .mini-action {
-  flex: 0 0 auto;
-  min-height: 32px;
-  border-radius: 9px;
+  width: 100%;
+  min-height: 30px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 13px;
 }
 
 .active-bike-card {
@@ -4012,7 +4136,31 @@ input[readonly] {
 .cost-summary article { border: 0; border-radius: 0; background: transparent; }
 .cost-summary article:nth-child(even) { border-left: 1px solid var(--line); padding-left: 16px; }
 .cost-summary article:nth-child(n + 3) { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
-.cost-summary strong { font-size: 22px; letter-spacing: 0; }
+.cost-summary strong { color: var(--costStrong); font-size: 22px; letter-spacing: 0; }
+.screen[data-screen="costs"] h2,
+.screen[data-screen="costs"] h3,
+.active-bike-card strong,
+.cost-items b,
+.bike-costs h3,
+.cost-record-card h3 {
+  color: var(--costText);
+}
+.active-bike-card span,
+.month-labels,
+.cost-month-cards span,
+.bike-costs p,
+.cost-record-card time,
+.cost-record-card p {
+  color: var(--costMuted);
+}
+.cost-month-cards strong,
+.cost-items strong,
+.cost-items footer,
+.bike-costs strong,
+.cost-record-card strong,
+.cost-detail-amount {
+  color: var(--costStrong);
+}
 .bar-chart {
   height: 160px;
   display: grid;
@@ -4028,7 +4176,6 @@ input[readonly] {
   background: linear-gradient(180deg, #126cff, #073b83);
 }
 .month-labels {
-  color: var(--muted);
   display: flex;
   justify-content: space-between;
   margin-top: 8px;
@@ -4048,7 +4195,6 @@ input[readonly] {
 }
 .cost-month-cards span {
   display: block;
-  color: var(--muted);
   font-size: 11px;
 }
 .cost-month-cards strong {
@@ -4094,7 +4240,7 @@ input[readonly] {
 .bike-costs img { height: 92px; }
 .bike-costs h3, .bike-costs p, .bike-costs strong, .bike-costs .outline-pill { margin-left: 10px; }
 .bike-costs h3 { font-size: 14px; }
-.bike-costs p { color: var(--muted); font-size: 12px; margin-bottom: 3px; }
+.bike-costs p { font-size: 12px; margin-bottom: 3px; }
 .bike-costs strong { display: block; margin-bottom: 8px; }
 .cost-records {
   margin-top: 16px;
@@ -4117,10 +4263,7 @@ input[readonly] {
   text-align: left;
 }
 .cost-record-card time,
-.cost-record-card p {
-  color: var(--muted);
-  font-size: 12px;
-}
+.cost-record-card p { font-size: 12px; }
 .cost-record-card h3,
 .cost-record-card p {
   margin: 0;
@@ -4314,8 +4457,10 @@ input[readonly] {
   color: #9eabb6;
 }
 .maintenance-card .mini-action {
-  min-height: 36px;
-  padding-inline: 12px;
+  min-height: 30px;
+  padding-inline: 18px;
+  border-radius: 10px;
+  font-size: 13px;
 }
 .maintenance-card .mini-action.primary,
 .js-maintenance-ok-direct {
@@ -4471,6 +4616,8 @@ input[readonly] {
   height: 22px;
 }
 .nav-button.active { color: var(--blue); }
+.nav-button[data-target="costs"] { color: var(--costTabText); }
+.phone .nav-button[data-target="costs"].active { color: var(--costTabActiveText); }
 .nav-button.active svg { fill: currentColor; }
 
 .modal-backdrop {
@@ -4578,6 +4725,7 @@ input[readonly] {
 .notification-card.amber { --notice-color: var(--amber); border-color: rgba(255,196,0,.35); }
 .notification-card.orange { --notice-color: var(--orange); border-color: rgba(255,140,26,.36); }
 .notification-card.blue { --notice-color: var(--blue); border-color: rgba(22,135,255,.38); }
+.notification-card.green { --notice-color: var(--green); border-color: rgba(78,209,92,.34); }
 
 .settings-section {
   padding: 16px;
@@ -4745,22 +4893,33 @@ input[readonly] {
   flex-wrap: wrap;
   gap: 8px;
 }
+.filter-chip-group.fit-one-row {
+  column-gap: 6px;
+}
 .filter-chip-group h3 {
   flex: 0 0 100%;
   margin: 4px 0 0;
   font-size: 14px;
 }
 .filter-chip {
+  --filter-chip-x: 13px;
   min-height: 36px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 13px;
+  padding: 0 var(--filter-chip-x);
   border: 1px solid var(--line);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surfaceElevated) 58%, transparent);
   color: var(--muted);
   font-weight: 800;
+}
+.filter-chip-group.fit-one-row .filter-chip {
+  --filter-chip-x: 11px;
+}
+.filter-chip-group.tight-one-row .filter-chip {
+  --filter-chip-x: 9px;
+  font-size: 13px;
 }
 .filter-chip svg {
   display: none;
@@ -4908,6 +5067,23 @@ input[readonly] {
   gap: 12px;
   overflow-y: auto;
 }
+.bottom-sheet.unit-settings-sheet .form-grid,
+.bottom-sheet.bike-form-sheet .form-grid,
+.bottom-sheet.cost-form-sheet .form-grid,
+.bottom-sheet.maintenance-cycle-sheet .form-grid,
+.bottom-sheet.maintenance-form-sheet .form-grid,
+.bottom-sheet.simple-info-sheet .form-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bottom-sheet.simple-info-sheet .filter-chip-group.single-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bottom-sheet.simple-info-sheet .filter-chip-group.single-choice .filter-chip {
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 10px;
+}
 .form-field {
   display: grid;
   gap: 7px;
@@ -4944,6 +5120,112 @@ input[readonly] {
 .form-field small {
   color: var(--muted);
   font-size: 11px;
+}
+.cycle-wheel-field {
+  gap: 6px;
+}
+.cycle-wheel-picker {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(78px, .55fr);
+  align-items: center;
+  min-height: 132px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--surfaceElevated) 92%, transparent), color-mix(in srgb, var(--surface) 92%, transparent));
+}
+.cycle-wheel-picker::before,
+.cycle-wheel-picker::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 40px;
+  pointer-events: none;
+}
+.cycle-wheel-picker::before {
+  top: 0;
+  background: linear-gradient(180deg, var(--surfaceElevated), transparent);
+}
+.cycle-wheel-picker::after {
+  bottom: 0;
+  background: linear-gradient(0deg, var(--surfaceElevated), transparent);
+}
+.cycle-wheel-highlight {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 50%;
+  z-index: 1;
+  height: 38px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.cycle-wheel-column {
+  position: relative;
+  z-index: 3;
+  height: 132px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  padding: 47px 0;
+}
+.cycle-wheel-column::-webkit-scrollbar {
+  display: none;
+}
+.cycle-wheel-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 38px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 30%, transparent);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1;
+  scroll-snap-align: center;
+}
+.cycle-wheel-option.is-selected {
+  color: var(--text);
+  font-size: 23px;
+}
+.cycle-wheel-unit {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 900;
+}
+.phone.theme-calm-white .cycle-wheel-picker {
+  background: #fff;
+  border-color: rgba(15, 23, 42, .08);
+}
+.phone.theme-calm-white .cycle-wheel-picker::before {
+  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0));
+}
+.phone.theme-calm-white .cycle-wheel-picker::after {
+  background: linear-gradient(0deg, #fff, rgba(255, 255, 255, 0));
+}
+.phone.theme-calm-white .cycle-wheel-highlight {
+  background: rgba(15, 23, 42, .07);
+}
+.phone.theme-calm-white .cycle-wheel-option {
+  color: rgba(15, 23, 42, .24);
+}
+.phone.theme-calm-white .cycle-wheel-option.is-selected,
+.phone.theme-calm-white .cycle-wheel-unit {
+  color: #111827;
 }
 .garage-name-copy {
   margin: 0;
@@ -5325,6 +5607,7 @@ input[readonly] {
 .simple-info-sheet,
 .confirm-sheet,
 .action-menu-sheet,
+.cost-form-sheet,
 .maintenance-form-sheet,
 .maintenance-cycle-sheet,
 .bike-form-sheet {
@@ -5342,6 +5625,42 @@ input[readonly] {
 }
 .simple-copy p {
   margin: 0;
+}
+.maintenance-help-list {
+  gap: 14px;
+}
+.maintenance-help-list p {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+}
+.maintenance-help-pill {
+  min-width: 76px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 950;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+}
+.maintenance-help-pill.needs-service {
+  color: var(--red);
+  background: rgba(255,59,59,.1);
+}
+.maintenance-help-pill.pending-check {
+  color: var(--blue);
+  background: rgba(22,135,255,.1);
+}
+.maintenance-help-pill.snoozed {
+  color: var(--amber);
+  background: rgba(255,196,0,.12);
+}
+.maintenance-help-pill.checked-ok {
+  color: var(--green);
+  background: rgba(78,209,92,.12);
 }
 .confirm-sheet p {
   margin: 0 0 14px;
@@ -5381,7 +5700,6 @@ input[readonly] {
   .part-category-card,
   .part-card,
   .parts-summary-grid article,
-  .maintenance-focus-card,
   .maintenance-summary-card article,
   .maintenance-item,
   .maintenance-card.maintenance-item,
@@ -5426,6 +5744,20 @@ input[readonly] {
   box-shadow: none;
 }
 
+.phone.theme-calm-white .ride-search {
+  border-color: var(--searchBorder);
+  background: var(--searchBackground);
+  color: var(--searchIcon);
+}
+.phone.theme-calm-white .ride-search:focus-within {
+  border-color: var(--searchBorderFocus);
+  background: var(--searchBackgroundFocus);
+}
+.phone.theme-calm-white .ride-search input {
+  color: var(--searchText);
+  caret-color: var(--accent);
+}
+
 .phone.theme-calm-white .detail-tabs {
   border-bottom-color: var(--border);
   background:
@@ -5445,7 +5777,6 @@ input[readonly] {
   .history-card p strong,
   .ride-detail-stats strong,
   .maintenance-item h3,
-  .maintenance-focus-main h2,
   .maintenance-summary-card strong,
   .overview-info-row strong,
   .priority-part-copy strong,
@@ -5472,8 +5803,6 @@ input[readonly] {
   .history-card small,
   .ride-detail-stats span,
   .maintenance-item small,
-  .maintenance-focus-main span,
-  .maintenance-focus-main p,
   .maintenance-summary-card span,
   .overview-info-row span,
   .priority-part-copy small,
@@ -5509,6 +5838,64 @@ input[readonly] {
   box-shadow: inset -28px 0 0 color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
+.phone.theme-light :where(
+  .entry-summary,
+  .choice-list,
+  .tag-panel,
+  .memo-panel,
+  .entry-line-field,
+  .entry-metric-card
+) {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--textPrimary);
+  box-shadow: var(--cardShadow);
+}
+
+.phone.theme-light :where(
+  .entry-summary h2,
+  .tag-panel h2,
+  .memo-panel h2,
+  .choice-list h3,
+  .entry-line-field input,
+  .entry-metric-card input
+) {
+  color: var(--textPrimary);
+}
+
+.phone.theme-light :where(
+  .entry-summary span,
+  .choice-list p,
+  .tag-panel p,
+  .entry-line-field span,
+  .entry-metric-card span,
+  .entry-metric-card em,
+  .memo-panel small,
+  input[readonly]
+) {
+  color: var(--textSecondary);
+}
+
+.phone.theme-light .choice-list button {
+  border-bottom-color: var(--border);
+  color: var(--textPrimary);
+}
+
+.phone.theme-light :where(
+  .entry-line-field input::placeholder,
+  .entry-metric-card input::placeholder,
+  .memo-panel textarea::placeholder
+) {
+  color: color-mix(in srgb, var(--textSecondary) 78%, transparent);
+  opacity: 1;
+}
+
+.phone.theme-light .memo-panel textarea {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surfaceElevated) 88%, transparent);
+  color: var(--textPrimary);
+}
+
 .phone.theme-calm-white .maintenance-progress {
   --maintenance-track: color-mix(in srgb, var(--border) 52%, transparent);
 }
@@ -5517,6 +5904,58 @@ input[readonly] {
 .phone.theme-calm-white .detail-history-amount,
 .phone.theme-calm-white .detail-history-tags span {
   color: var(--textPrimary);
+}
+
+.phone.theme-calm-white .detail-history-toolbar button {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surfaceElevated) 84%, transparent);
+  color: var(--textSecondary);
+}
+
+.phone.theme-calm-white .detail-history-panel {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surface) 94%, var(--background));
+  color: var(--textPrimary);
+  box-shadow: var(--cardShadow);
+}
+
+.phone.theme-calm-white .detail-history-toolbar button.active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+}
+
+.phone.theme-calm-white .detail-history-timeline::before {
+  background: color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.phone.theme-calm-white .detail-history-month h3 {
+  color: var(--textSecondary);
+}
+
+.phone.theme-calm-white .detail-history-card {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--textPrimary);
+  box-shadow: var(--cardShadow);
+}
+
+.phone.theme-calm-white .detail-history-card::before {
+  background: var(--background);
+}
+
+.phone.theme-calm-white .detail-history-card time {
+  border-right-color: var(--border);
+}
+
+.phone.theme-calm-white .detail-history-body em,
+.phone.theme-calm-white .detail-history-card time span {
+  color: var(--textSecondary);
+}
+
+.phone.theme-calm-white .detail-history-tags span {
+  border-color: var(--border);
+  background: color-mix(in srgb, var(--surfaceElevated) 86%, transparent);
 }
 
 .phone.theme-calm-white .ride-timeline::before {
@@ -5557,11 +5996,42 @@ input[readonly] {
 }
 
 .phone.theme-calm-white .maintenance-card.maintenance-item,
-.phone.theme-calm-white .maintenance-summary-card article,
-.phone.theme-calm-white .maintenance-focus-card {
+.phone.theme-calm-white .maintenance-summary-card article {
   background:
     linear-gradient(120deg, color-mix(in srgb, var(--block-color, var(--accent)) 8%, transparent), transparent 44%),
     var(--surface);
+}
+
+.phone.theme-calm-white .maintenance-metrics {
+  border-color: color-mix(in srgb, var(--border) 82%, var(--accent));
+  background: var(--border);
+}
+
+.phone.theme-calm-white .maintenance-metrics article {
+  background: color-mix(in srgb, var(--surfaceElevated) 94%, var(--accent));
+}
+
+.phone.theme-calm-white .maintenance-metrics span {
+  color: var(--textSecondary);
+}
+
+.phone.theme-calm-white .maintenance-metrics strong {
+  color: var(--textPrimary);
+}
+
+.phone.theme-calm-white .maintenance-focus-card {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
+    color-mix(in srgb, var(--surface) 92%, #ffffff);
+}
+
+.phone.theme-calm-white .maintenance-focus-card p {
+  color: var(--textPrimary);
+}
+
+.phone.theme-calm-white .maintenance-reason {
+  color: var(--textSecondary);
 }
 
 .phone.theme-calm-white .mini-action.primary {
