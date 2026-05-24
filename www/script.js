@@ -261,9 +261,9 @@ const PART_CATEGORY_ICON = {
 const PART_STATUS_META = {
   good: { label: "良好", className: "good", icon: "check-circle" },
   needs_check: { label: "要確認", className: "needs-check", icon: "search-check" },
-  caution: { label: "注意", className: "caution", icon: "alert-triangle" },
-  replacement_candidate: { label: "交換目安超過", className: "replacement", icon: "circle-alert" },
-  needs_service: { label: "要交換", className: "needs-service", icon: "circle-alert" },
+  caution: { label: "要確認", className: "caution", icon: "alert-triangle" },
+  replacement_candidate: { label: "交換近い", className: "replacement", icon: "circle-alert" },
+  needs_service: { label: "期限超過", className: "needs-service", icon: "circle-alert" },
 };
 const DETAIL_PARTS = [
   {
@@ -1902,7 +1902,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const { track = true, updateHistory = true, replaceHistory = false, keepEntryState = false, skipEntryConfirm = false } = options;
     const nextScreen = phone.querySelector(`[data-screen="${target}"]`);
     if (!nextScreen) return;
-    const resetMaintenanceBlocks = target === "maintenance" && activeScreenTarget !== "maintenance";
+    const resetMaintenanceBlocks = target === "maintenance" && (activeScreenTarget !== "maintenance" || !nextScreen.classList.contains("active"));
     if (!skipEntryConfirm && activeScreenTarget === "entry" && target !== "entry" && isEntryDirty()) {
       if (!confirm("未保存の入力があります。閉じてもよろしいですか？")) return;
       entryState.initialSignature = "";
@@ -1913,7 +1913,7 @@ function setupPhone(phone, initialTarget = "garage") {
     }
     activeScreenTarget = target;
     if (resetMaintenanceBlocks) {
-      collapsedMaintenanceBlocks = createDefaultMaintenanceCollapsedBlocks();
+      collapsedMaintenanceBlocks = createInitialMaintenanceCollapsedBlocks();
       renderMaintenance();
     }
     if (target === "entry") {
@@ -2949,9 +2949,9 @@ function setupPhone(phone, initialTarget = "garage") {
     label: {
       good: "\u826f\u597d",
       needs_check: "\u8981\u78ba\u8a8d",
-      caution: "\u6ce8\u610f",
+      caution: "\u8981\u78ba\u8a8d",
       replacement_candidate: "\u4ea4\u63db\u8fd1\u3044",
-      needs_service: "\u8981\u6574\u5099",
+      needs_service: "\u671f\u9650\u8d85\u904e",
     }[status] || "\u8981\u78ba\u8a8d",
   });
 
@@ -2969,6 +2969,8 @@ function setupPhone(phone, initialTarget = "garage") {
     ["status", "\u72b6\u614b\u9806"],
     ["category", "\u30ab\u30c6\u30b4\u30ea\u9806"],
     ["distance", "\u4f7f\u7528\u8ddd\u96e2\u9806"],
+  ];
+  const PART_MORE_VIEW_MODES = [
     ["target", "\u4ea4\u63db\u76ee\u5b89\u9806"],
   ];
   const PART_STATUS_RANK = { needs_service: 0, replacement_candidate: 1, needs_check: 2, caution: 3, good: 4 };
@@ -2982,6 +2984,21 @@ function setupPhone(phone, initialTarget = "garage") {
     const target = partTargetKm(part);
     if (!target) return 0;
     return Math.min(100, Math.max(0, Math.round((partUsageKm(part) / target) * 100)));
+  };
+  const partDecisionText = (part) => {
+    const usage = partUsageKm(part);
+    const target = partTargetKm(part);
+    if (part.status === "needs_service") {
+      if (target) return `\u4ea4\u63db\u76ee\u5b89\u3092 ${formatDistance(Math.max(0, usage - target), unitSettings, 0)} \u8d85\u904e`;
+      return "\u4ea4\u63db\u30fb\u6574\u5099\u76ee\u5b89\u3092\u78ba\u8a8d";
+    }
+    if (hasDisplayValue(part.nextAction)) return part.nextAction;
+    if (hasDisplayValue(part.remainingLabel)) return part.remainingLabel;
+    if (target) {
+      const remaining = target - usage;
+      return remaining > 0 ? `\u6b8b\u308a ${formatDistance(remaining, unitSettings, 0)}` : `\u4ea4\u63db\u76ee\u5b89\u3092 ${formatDistance(Math.abs(remaining), unitSettings, 0)} \u8d85\u904e`;
+    }
+    return "\u6b21\u56de\u70b9\u691c\u6642\u306b\u78ba\u8a8d";
   };
 
   const partsForBike = (bikeId = currentBikeId, includeHidden = false) => {
@@ -3002,20 +3019,17 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const renderPartCard = (part, bikeId = currentBikeId) => {
     const status = partStatusMeta(part.status);
-    const target = partTargetKm(part);
     const usage = partUsageKm(part);
-    const cost = partCostTotal(part, bikeId);
     return `
       <article class="part-card ${status.className} ${partsEditMode ? "is-editing" : ""}" data-part-id="${escapeHtml(part.id)}">
         ${partsEditMode ? `<button class="part-drag-handle js-part-move" data-part-id="${escapeHtml(part.id)}" data-direction="up" type="button" aria-label="\u4e0a\u3078"><i data-lucide="grip-vertical"></i></button>` : ""}
         <button class="part-card-main js-part-detail" data-part-id="${escapeHtml(part.id)}" type="button">
           <span class="part-icon"><i data-lucide="${part.icon || partCategoryMeta(part.category).icon}"></i></span>
           <span class="part-copy">
-            <span class="part-title-row"><strong>${escapeHtml(part.name || "\u540d\u79f0\u672a\u8a2d\u5b9a")}</strong><em class="part-status ${status.className}">${status.label}</em>${part.memo ? `<i class="part-note-icon" data-lucide="message-square-text"></i>` : ""}</span>
+            <span class="part-title-row"><strong>${escapeHtml(part.name || "\u540d\u79f0\u672a\u8a2d\u5b9a")}</strong><em class="part-status ${status.className}">${status.label}</em></span>
             <span class="part-spec">${escapeHtml(partSpecText(part))}</span>
-            <span class="part-meta-line"><span>\u4f7f\u7528 ${formatDistance(usage, unitSettings, 0)}</span><span>\u76ee\u5b89 ${target ? formatDistance(target, unitSettings, 0) : "\u672a\u8a2d\u5b9a"}</span></span>
+            <span class="part-meta-line decision"><span>\u4f7f\u7528 ${formatDistance(usage, unitSettings, 0)}</span><strong>${escapeHtml(partDecisionText(part))}</strong></span>
             <span class="part-progress-line"><span style="width:${partProgress(part)}%"></span></span>
-            <span class="part-meta-line subtle"><span>\u524d\u56de\u4ea4\u63db ${part.installDate ? formatDisplayDate(part.installDate, unitSettings.dateFormat) : "\u672a\u8a18\u9332"}</span><span>\u95a2\u9023\u8cbb\u7528 ${cost ? formatCurrency(cost, unitSettings) : "\u306a\u3057"}</span></span>
           </span>
           <i class="part-chevron" data-lucide="chevron-right"></i>
         </button>
@@ -3029,7 +3043,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const parts = partsForBike(bikeId);
     const summary = {
       total: parts.length,
-      check: parts.filter((part) => ["needs_check", "caution", "replacement_candidate"].includes(part.status)).length,
+      action: parts.filter((part) => part.status !== "good").length,
       service: parts.filter((part) => part.status === "needs_service").length,
       good: parts.filter((part) => part.status === "good").length,
     };
@@ -3050,15 +3064,15 @@ function setupPhone(phone, initialTarget = "garage") {
       : groupHtml(ordered);
     list.innerHTML = `
       <div class="parts-topline is-production">
-        <div class="parts-summary-grid four-up">
-          <article class="registered"><i data-lucide="boxes"></i><span>\u767b\u9332\u30d1\u30fc\u30c4</span><strong>${summary.total}</strong></article>
-          <article class="needs-check"><i data-lucide="search-check"></i><span>\u8981\u78ba\u8a8d</span><strong>${summary.check}</strong></article>
-          <article class="needs-service"><i data-lucide="wrench"></i><span>\u8981\u6574\u5099</span><strong>${summary.service}</strong></article>
+        ${summary.service ? `<article class="parts-alert-card"><i data-lucide="circle-alert"></i><span><strong>\u671f\u9650\u8d85\u904e\u304c ${summary.service}\u4ef6\u3042\u308a\u307e\u3059</strong><small>\u4ea4\u63db\u30fb\u6574\u5099\u76ee\u5b89\u3092\u8d85\u3048\u305f\u30d1\u30fc\u30c4\u304b\u3089\u78ba\u8a8d</small></span><i data-lucide="chevron-right"></i></article>` : ""}
+        <div class="parts-summary-grid">
+          <article class="needs-check"><i data-lucide="search-check"></i><span>\u8981\u5bfe\u5fdc</span><strong>${summary.action}</strong></article>
           <article class="good"><i data-lucide="shield-check"></i><span>\u826f\u597d</span><strong>${summary.good}</strong></article>
+          <article class="registered"><i data-lucide="boxes"></i><span>\u767b\u9332</span><strong>${summary.total}</strong></article>
         </div>
         <div class="parts-control-row">
           <div class="parts-view-switch" role="tablist">${PART_VIEW_MODES.map(([value, label]) => `<button class="${partViewMode === value ? "active" : ""}" data-part-view="${value}" type="button">${label}</button>`).join("")}</div>
-          <button class="parts-manage-button js-parts-manage" type="button" aria-label="\u30d1\u30fc\u30c4\u7ba1\u7406"><i data-lucide="more-horizontal"></i></button>
+          <button class="parts-manage-button js-parts-manage ${PART_MORE_VIEW_MODES.some(([value]) => partViewMode === value) ? "active" : ""}" type="button" aria-label="\u30d1\u30fc\u30c4\u7ba1\u7406"><i data-lucide="more-horizontal"></i></button>
         </div>
         ${partsEditMode ? `<div class="parts-edit-strip"><i data-lucide="grip-vertical"></i><span>\u7de8\u96c6\u30e2\u30fc\u30c9\u4e2d</span><button class="js-parts-edit-toggle" type="button">\u5b8c\u4e86</button></div>` : ""}
       </div>
@@ -5164,6 +5178,17 @@ function setupPhone(phone, initialTarget = "garage") {
     return item.status === filter;
   };
 
+  const createInitialMaintenanceCollapsedBlocks = () => {
+    const collapsed = createDefaultMaintenanceCollapsedBlocks();
+    const hasNeedsService = maintenanceItems.some((item) => (
+      item.status === "needs_service"
+      && maintenanceStatusMatchesFilter(item, maintenanceStatusFilter)
+      && (maintenanceBikeFilter === "all" || item.bikeId === maintenanceBikeFilter)
+    ));
+    if (hasNeedsService) collapsed.delete("needs_service");
+    return collapsed;
+  };
+
   const scrollToMaintenanceStatus = (filter) => {
     const screen = phone.querySelector('[data-screen="maintenance"]');
     if (!screen) return;
@@ -6515,6 +6540,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-parts-manage")) return openDynamicSheet("parts-manage", "\u30d1\u30fc\u30c4\u7ba1\u7406", `
       <div class="sheet-actions action-stack">
         <button class="settings-row js-part-add" type="button"><i data-lucide="plus-circle"></i><div><h3>\u30d1\u30fc\u30c4\u3092\u8ffd\u52a0</h3><p>\u3053\u306e\u30d0\u30a4\u30af\u306b\u65b0\u3057\u3044\u30d1\u30fc\u30c4\u3092\u767b\u9332\u3057\u307e\u3059</p></div><i data-lucide="chevron-right"></i></button>
+        ${PART_MORE_VIEW_MODES.map(([value, label]) => `<button class="settings-row" data-part-view="${value}" type="button"><i data-lucide="arrow-up-down"></i><div><h3>${label}</h3><p>\u8a73\u7d30\u306a\u4e26\u3073\u66ff\u3048</p></div><i data-lucide="chevron-right"></i></button>`).join("")}
         <button class="settings-row js-parts-edit-toggle" type="button"><i data-lucide="grip-vertical"></i><div><h3>${partsEditMode ? "\u7de8\u96c6\u30e2\u30fc\u30c9\u3092\u7d42\u4e86" : "\u4e26\u3073\u66ff\u3048\u7de8\u96c6"}</h3><p>\u7de8\u96c6\u30e2\u30fc\u30c9\u3067\u30cf\u30f3\u30c9\u30eb\u3092\u8868\u793a\u3057\u307e\u3059</p></div><i data-lucide="chevron-right"></i></button>
       </div>
     `, "action-menu-sheet");
@@ -6522,6 +6548,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (partView) {
       partViewMode = partView.dataset.partView || "status";
       saveDetailParts();
+      if (partView.closest(".bottom-sheet")) closeAllSheets();
       return renderPartsTab(currentBikeId);
     }
     if (event.target.closest(".js-parts-edit-toggle")) {

@@ -2406,6 +2406,50 @@ button.overview-card {
 .parts-summary-grid .registered { color: #8fc8ff; border-color: rgba(22,135,255,.24); }
 .parts-summary-grid .needs-check { color: var(--blue); border-color: rgba(22,135,255,.32); }
 .parts-summary-grid .replacement { color: var(--orange); border-color: rgba(255,154,61,.36); }
+.parts-alert-card {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 12px;
+  border: 1px solid rgba(255,102,64,.52);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, rgba(255,59,59,.18), rgba(255,154,61,.09)),
+    rgba(255,255,255,.035);
+  color: #ffe4d6;
+  text-align: left;
+}
+.parts-alert-card > :first-child {
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 12px;
+  background: rgba(255,59,59,.14);
+  color: #ff7b57;
+}
+.parts-alert-card span {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.parts-alert-card strong,
+.parts-alert-card small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts-alert-card strong {
+  color: #fff2ec;
+  font-size: 14px;
+  font-weight: 950;
+}
+.parts-alert-card small {
+  color: #ffcbb9;
+  font-size: 11px;
+  font-weight: 850;
+}
 .parts-manage-button {
   position: absolute;
   top: 0;
@@ -2614,7 +2658,19 @@ button.overview-card {
   font-size: 12px;
   font-weight: 850;
 }
-.part-spec { color: #cfe4f5; }
+.part-spec { color: #dceaf4; }
+.part-meta-line.decision {
+  align-items: center;
+  color: #dceaf4;
+}
+.part-meta-line.decision strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f2f7fb;
+  font-size: 11px;
+}
 .part-meta,
 .part-last { color: var(--muted); }
 .part-action { color: var(--text); }
@@ -2649,7 +2705,7 @@ button.overview-card {
   gap: 12px;
 }
 .parts-summary-grid.four-up {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .parts-summary-grid .needs-service {
   color: var(--red);
@@ -2667,7 +2723,7 @@ button.overview-card {
 }
 .parts-view-switch {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border: 1px solid rgba(255,255,255,.08);
@@ -2695,6 +2751,11 @@ button.overview-card {
   width: 46px;
   height: 46px;
   border-radius: 13px;
+}
+.parts-topline.is-production .parts-manage-button.active {
+  border-color: rgba(22,135,255,.42);
+  background: rgba(22,135,255,.14);
+  color: #8fc8ff;
 }
 .parts-edit-strip {
   display: flex;
@@ -4087,9 +4148,9 @@ input[readonly] {
 .maintenance-card .maintenance-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 5px;
-  margin-inline: -13px;
-  padding-bottom: 1px;
+  gap: 10px;
+  margin-inline: 0;
+  padding: 2px 0 1px;
 }
 .maintenance-card .maintenance-actions::-webkit-scrollbar { display: none; }
 .maintenance-card .mini-action {
@@ -5823,6 +5884,28 @@ input[readonly] {
 .phone.theme-calm-white .part-icon,
 .phone.theme-calm-white .sale-status-main > span {
   color: var(--accent);
+}
+
+.phone.theme-calm-white .parts-alert-card {
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--danger) 10%, transparent), color-mix(in srgb, var(--orange) 7%, transparent)),
+    var(--surface);
+  color: var(--textPrimary);
+  box-shadow: var(--cardShadow);
+}
+.phone.theme-calm-white .parts-alert-card strong {
+  color: #5f1f16;
+}
+.phone.theme-calm-white .parts-alert-card small {
+  color: #8a4a36;
+}
+.phone.theme-calm-white .part-spec,
+.phone.theme-calm-white .part-meta-line {
+  color: #536777;
+}
+.phone.theme-calm-white .part-meta-line.decision strong {
+  color: var(--textPrimary);
 }
 
 .phone.theme-calm-white :where(.filter-tabs .active, .segment-control .active, .maintenance-bike-tabs button.active) {
