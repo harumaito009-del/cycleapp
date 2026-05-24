@@ -5513,23 +5513,6 @@ function setupPhone(phone, initialTarget = "garage") {
     bar.innerHTML = options.map(([key, label]) => `<button class="${key === maintenanceBikeFilter ? "active" : ""}" data-maintenance-bike="${escapeHtml(key)}" type="button">${escapeHtml(label)}</button>`).join("");
   };
 
-  const renderMaintenanceNotice = (screen, visibleItems) => {
-    const pendingCount = visibleItems.filter((item) => item.status === "pending_check").length;
-    let notice = screen.querySelector(".maintenance-focus-card");
-    if (!pendingCount) {
-      notice?.remove();
-      return;
-    }
-    if (!notice) {
-      (screen.querySelector(".maintenance-bike-tabs") || screen.querySelector(".maintenance-summary-card") || screen.querySelector(".maintenance-empty"))?.insertAdjacentHTML("afterend", `<section class="maintenance-focus-card pending-check"></section>`);
-      notice = screen.querySelector(".maintenance-focus-card");
-    }
-    notice.innerHTML = `
-      <i data-lucide="search-check"></i>
-      <p>まず状態を見て判断する項目です。問題なければ確認OKで先に進めます。</p>
-    `;
-  };
-
   const renderMaintenance = () => {
     normalizeMaintenanceStatuses();
     const screen = phone.querySelector('[data-screen="maintenance"]');
@@ -5541,7 +5524,6 @@ function setupPhone(phone, initialTarget = "garage") {
     screen.querySelector(".maintenance-focus-card")?.remove();
     const empty = screen.querySelector(".maintenance-empty");
     const visibleItems = maintenanceItems.filter((item) => maintenanceStatusMatchesFilter(item, maintenanceStatusFilter) && (maintenanceBikeFilter === "all" || item.bikeId === maintenanceBikeFilter));
-    renderMaintenanceNotice(screen, visibleItems);
     MAINTENANCE_STATUS_ORDER.forEach((status) => {
       const meta = MAINTENANCE_STATUS_META[status];
       const items = visibleItems.filter((item) => item.status === status);
