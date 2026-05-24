@@ -4448,7 +4448,6 @@ function setupPhone(phone, initialTarget = "garage") {
       heading.classList.toggle("is-hidden", !hasVisible);
     });
     phone.querySelector(".filter-count").textContent = `表示件数：${visibleCount}件`;
-    updateRideFooter();
     if (feedback) showToast("フィルターを適用しました");
   };
 
@@ -4789,7 +4788,6 @@ function setupPhone(phone, initialTarget = "garage") {
     const count = phone.querySelector(".filter-count");
     if (count) count.textContent = `表示件数：${rides.length}件`;
     updateRideFilterChips(filters);
-    updateRideViewFooter(rides);
     window.lucide?.createIcons();
   };
 
