@@ -5607,7 +5607,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const ride = entryState.rideId ? collectRideData().map(normalizeRide).find((item) => item.id === entryState.rideId) : null;
     const title = screen.querySelector("[data-entry-title]");
     if (!title) return;
-    title.textContent = entryState.mode === "edit" ? "ライド編集" : "ライド登録";
+    title.textContent = entryState.mode === "edit" ? "" : "ライド登録";
     setEntryFieldValue("rideDate", ride?.date || todayISO());
     setEntryFieldValue("rideTitle", ride?.title || "");
     setEntryFieldValue("distanceKm", ride?.distanceKm || "");
