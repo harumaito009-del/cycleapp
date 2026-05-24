@@ -4836,8 +4836,7 @@ function setupPhone(phone, initialTarget = "garage") {
         </div>
         <div class="ride-detail-actions detail-primary-actions">
           <button class="primary-action compact js-ride-edit" type="button"><i data-lucide="pencil"></i>編集</button>
-          <button class="mini-action js-ride-duplicate" type="button"><i data-lucide="copy"></i>複製</button>
-          <button class="mini-action danger js-ride-delete-confirm" type="button"><i data-lucide="trash-2"></i>削除</button>
+          <button class="icon-button subtle-icon js-ride-menu" type="button" aria-label="ライドのその他操作"><i data-lucide="more-horizontal"></i></button>
         </div>
       </section>
     `, "ride-detail-bottom-sheet");
