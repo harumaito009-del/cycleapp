@@ -779,6 +779,9 @@ function setupPhone(phone, initialTarget = "garage") {
   let costViewFilter = "all";
   let costViewMode = "yearly";
   let costViewYear = Number(todayISO().slice(0, 4));
+  let costSection = "overview";
+  let costAnalysisView = "menu";
+  let costRecordCategoryFilter = "all";
   let maintenanceStatusFilter = "all";
   let maintenanceBikeFilter = "all";
   const createDefaultMaintenanceCollapsedBlocks = () => new Set(MAINTENANCE_STATUS_ORDER);
@@ -2009,6 +2012,23 @@ function setupPhone(phone, initialTarget = "garage") {
   });
   const formatCostOrEmpty = (amount) => amount > 0 ? formatCurrency(amount, unitSettings) : "記録なし";
   const formatCostPerDistanceOrEmpty = (amount) => amount > 0 ? formatCostPerDistance(amount, unitSettings) : "記録なし";
+  const costRecordCategoryGroup = (category) => {
+    if (["parts", "consumables"].includes(category)) return "consumables";
+    if (category === "labor") return "labor";
+    if (["accessories", "tools", "custom"].includes(category)) return "custom";
+    return "other";
+  };
+  const costRecordCategoryOptions = [
+    ["all", "すべて"],
+    ["consumables", "消耗品"],
+    ["labor", "工賃"],
+    ["custom", "カスタム"],
+    ["other", "その他"],
+  ];
+  const costRecordCategoryLabel = (value = "all") => costRecordCategoryOptions.find(([key]) => key === value)?.[1] || "すべて";
+  const filteredCostRecordItems = (items) => costRecordCategoryFilter === "all"
+    ? items
+    : items.filter((item) => costRecordCategoryGroup(item.category) === costRecordCategoryFilter);
   const renderCostBars = (values, labels) => {
     const max = Math.max(...values, 1);
     return `
@@ -2051,6 +2071,148 @@ function setupPhone(phone, initialTarget = "garage") {
   `;
   }).join("");
 
+  const renderCostSparkline = (values) => {
+    const max = Math.max(...values, 1);
+    return values.slice(-6).map((value) => `<span style="--h:${Math.max(value ? 18 : 8, Math.round((value / max) * 100))}%"></span>`).join("");
+  };
+
+  const renderCostRecordGroups = (items) => {
+    const sorted = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const groups = new Map();
+    sorted.forEach((item) => {
+      const key = String(item.date || "").slice(0, 7) || `${costViewYear}-01`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    });
+    return [...groups.entries()].map(([key, groupItems]) => {
+      const total = sumCostItems(groupItems);
+      const label = `${Number(key.slice(0, 4))}年${Number(key.slice(5, 7))}月`;
+      return `
+        <section class="cost-record-month">
+          <header><h2>${label}</h2><strong>${formatCurrency(total, unitSettings)}</strong></header>
+          <div>${renderCostRecordList(groupItems)}</div>
+        </section>
+      `;
+    }).join("") || `<div class="empty-state compact-empty"><h3>まだ費用記録がありません</h3><p>追加ボタンからパーツ代や工賃を記録できます。</p></div>`;
+  };
+
+  const costRecordFilterSheetHtml = () => `
+    <div class="cost-filter-sheet-body">
+      <section>
+        <h3>カテゴリ</h3>
+        <div class="cost-filter-options">
+          ${costRecordCategoryOptions.map(([value, label]) => `
+            <button class="${costRecordCategoryFilter === value ? "active" : ""}" type="button" data-cost-filter-choice="category" data-value="${value}">
+              <span>${label}</span>
+              <i data-lucide="check"></i>
+            </button>
+          `).join("")}
+        </div>
+      </section>
+      <section>
+        <h3>バイク</h3>
+        <div class="cost-filter-options">
+          <button class="${costViewFilter === "all" ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="all">
+            <span>全体</span>
+            <i data-lucide="check"></i>
+          </button>
+          ${orderedBikeEntries().map(([bikeId, bike]) => `
+            <button class="${costViewFilter === bikeId ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="${escapeHtml(bikeId)}">
+              <span>${escapeHtml(displayBikeName(bikeId, bike.name))}</span>
+              <i data-lucide="check"></i>
+            </button>
+          `).join("")}
+        </div>
+      </section>
+      <footer>
+        <button class="text-action js-cost-filter-reset" type="button">リセット</button>
+        <button class="primary-action compact js-cost-filter-apply" type="button">適用する</button>
+      </footer>
+    </div>
+  `;
+
+  const openCostRecordFilterSheet = () => openDynamicSheet("cost-record-filter", "絞り込み", costRecordFilterSheetHtml(), "cost-filter-sheet");
+
+  const costAnalysisItems = [
+    ["parts", "パーツ別維持費", "どのパーツに費用が多くかかっているか", "settings", "blue"],
+    ["bikes", "バイク別維持費", "バイクごとの維持費や1kmあたりを比較", "bike", "green"],
+    ["monthly", "月別", "月ごとの支出の推移を確認できます", "bar-chart-3", "purple"],
+    ["yearly", "年別", "年ごとの維持費を比較できます", "calendar-days", "orange"],
+    ["perKm", `1${unitSettings.distance}あたり`, "走行距離あたりの費用を確認できます", "gauge", "cyan"],
+    ["category", "カテゴリ別", "消耗品・工賃・カスタムなどの内訳を確認", "pie-chart", "pink"],
+  ];
+
+  const renderCostAnalysisMenu = () => costAnalysisItems.map(([key, title, description, icon, tone]) => `
+    <button class="cost-analysis-card ${tone}" type="button" data-cost-analysis="${key}">
+      <i data-lucide="${icon}"></i>
+      <strong>${title}</strong>
+      <span>${description}</span>
+    </button>
+  `).join("");
+
+  const renderCostDonut = (rows, total) => {
+    if (!total) return `<div class="cost-donut empty"><span>0%</span></div>`;
+    const colors = ["#2f7ec4", "#4db38c", "#8b6ee8", "#f06b78", "#f3a43b", "#38aebd"];
+    let cursor = 0;
+    const stops = rows.map(([, amount], index) => {
+      const start = cursor;
+      cursor += (amount / total) * 100;
+      return `${colors[index % colors.length]} ${start}% ${cursor}%`;
+    }).join(", ");
+    return `<div class="cost-donut" style="--segments:${stops}"><span>${Math.round((rows[0]?.[1] || 0) / total * 100)}%</span></div>`;
+  };
+
+  const renderCostAnalysisDetail = (kind, model) => {
+    const { yearItems, allYearItems, yearlyTotal, monthValues, partRows, categoryRows, bikeRows, perKm } = model;
+    const yearLabels = [costViewYear - 3, costViewYear - 2, costViewYear - 1, costViewYear];
+    const yearValues = yearLabels.map((year) => sumCostItems(filteredCostItems(false).filter((item) => costDateYear(item) === year)));
+    const bikeDistanceRows = orderedBikeEntries().map(([bikeId, bike]) => {
+      const total = sumCostItems(allYearItems.filter((item) => item.bikeId === bikeId));
+      return [displayBikeName(bikeId, bike.name), total / Math.max(1, parseNumber(bike.distance)), "activity"];
+    }).sort((a, b) => a[1] - b[1]);
+    const detailMap = {
+      parts: {
+        title: "パーツ別維持費",
+        summary: `合計 ${formatCurrency(yearlyTotal, unitSettings)}`,
+        body: `<div class="cost-analysis-split">${renderCostDonut(partRows, yearlyTotal)}<div class="cost-items-list">${renderCostRows(partRows, yearlyTotal)}</div></div>`,
+      },
+      bikes: {
+        title: "バイク別維持費",
+        summary: `全体 ${formatCurrency(yearlyTotal, unitSettings)}`,
+        body: `<div class="bike-cost-list">${renderBikeCostCards(costViewFilter, allYearItems)}</div>`,
+      },
+      monthly: {
+        title: "月別",
+        summary: `今年 ${formatCurrency(yearlyTotal, unitSettings)}`,
+        body: renderCostBars(monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`)) + `<div class="cost-month-cards">${monthValues.map((amount, index) => `<article><span>${index + 1}月</span><strong>${formatCurrency(amount, unitSettings)}</strong></article>`).join("")}</div>`,
+      },
+      yearly: {
+        title: "年別",
+        summary: `今年 ${formatCurrency(yearlyTotal, unitSettings)}`,
+        body: renderCostBars(yearValues, yearLabels.map((year) => `${year}年`)) + `<div class="cost-year-list">${yearLabels.map((year, index) => `<article><span>${year}年</span><strong>${formatCurrency(yearValues[index], unitSettings)}</strong></article>`).join("")}</div>`,
+      },
+      perKm: {
+        title: `1${unitSettings.distance}あたり`,
+        summary: formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0),
+        body: `<section class="cost-km-summary"><span>全体</span><strong>${formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)}</strong><p>年間維持費 ${formatCurrency(yearlyTotal, unitSettings)}</p></section><div class="cost-per-km-list">${bikeDistanceRows.map(([name, value]) => `<article><span>${escapeHtml(name)}</span><meter min="0" max="100" value="${Math.round((value / Math.max(...bikeDistanceRows.map(([, amount]) => amount), 1)) * 100)}"></meter><strong>${formatCostPerDistance(value, unitSettings)}</strong></article>`).join("")}</div>`,
+      },
+      category: {
+        title: "カテゴリ別",
+        summary: `合計 ${formatCurrency(yearlyTotal, unitSettings)}`,
+        body: `<div class="cost-analysis-split">${renderCostDonut(categoryRows, yearlyTotal)}<div class="cost-items-list">${renderCostRows(categoryRows, yearlyTotal)}</div></div>`,
+      },
+    };
+    const detail = detailMap[kind] || detailMap.parts;
+    return `
+      <button class="cost-analysis-back" type="button" data-cost-analysis-back><i data-lucide="chevron-left"></i><span>${detail.title}</span></button>
+      <div class="cost-detail-filter-row"><span>${costViewYear}年</span><span>${activeCostBikeName()}</span></div>
+      <section class="cost-analysis-detail-card">
+        <header><span>${detail.summary}</span></header>
+        ${detail.body}
+      </section>
+    `;
+  };
+
   const setCostView = (key = "all") => {
     costViewFilter = bikes[key] || key === "all" ? key : "all";
     const screen = phone.querySelector('[data-screen="costs"]');
@@ -2076,65 +2238,52 @@ function setupPhone(phone, initialTarget = "garage") {
     const bikeRows = aggregateCostMap(allYearItems, (item) => item.bikeId).map(([bikeId, amount]) => [displayBikeName(bikeId, bikes[bikeId]?.name), amount, "bike"]);
     const monthValues = monthlyCostTotals(yearItems);
     const activeName = activeCostBikeName();
+    const recordItems = filteredCostRecordItems(yearItems);
     screen.querySelector(".app-header h1").textContent = costViewFilter === "all" ? "維持費" : `${activeName} の維持費`;
     screen.querySelector(".cost-lead").textContent = costViewFilter === "all" ? "" : `${activeName} 単体の維持費を表示しています`;
-    screen.querySelector(".active-bike-card strong").textContent = activeName;
-    screen.querySelector(".year-switch strong").textContent = `${costViewYear}年`;
-    const summaryCards = screen.querySelectorAll(".cost-summary article");
-    const summaryModel = costViewMode === "monthly"
-      ? [
-        ["年間累計", formatCostOrEmpty(yearlyTotal)],
-        [`${month}月の維持費`, formatCostOrEmpty(monthlyTotal)],
-        [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
-        ["年間見込み", formatCostOrEmpty(projected)],
-      ]
-      : costViewMode === "compare"
-        ? [
-          ["年間維持費", formatCostOrEmpty(yearlyTotal)],
-          ["記録があるバイク", `${new Set(yearItems.map((item) => item.bikeId)).size}台`],
-          [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
-          ["年間見込み", formatCostOrEmpty(yearlyTotal)],
-        ]
-        : [
-          ["年間維持費", formatCostOrEmpty(yearlyTotal)],
-          ["月間平均", formatCostOrEmpty(monthlyAverage)],
-          [`1 ${unitSettings.distance}あたりの維持費`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
-          ["年間見込み", formatCostOrEmpty(yearlyTotal)],
-        ];
-    summaryCards.forEach((card, index) => {
-      card.querySelector("span").textContent = summaryModel[index][0];
-      card.querySelector("strong").textContent = summaryModel[index][1];
-    });
-    screen.querySelector(".cost-mode-control")?.querySelectorAll("[data-cost-mode]").forEach((button) => button.classList.toggle("active", button.dataset.costMode === costViewMode));
-    const chart = screen.querySelector(".chart-card");
-    const costItemsTitle = screen.querySelector(".cost-items h2");
-    const bikeCosts = screen.querySelector(".bike-costs");
-    if (costViewMode === "monthly") {
-      const monthCards = `<div class="cost-month-cards">${monthValues.map((amount, index) => `<article><span>${index + 1}月</span><strong>${formatCurrency(amount, unitSettings)}</strong></article>`).join("")}</div>`;
-      updateCostChart(chart, "月ごとの費用", monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`), monthCards);
-      costItemsTitle.innerHTML = `カテゴリ別合計（${costViewYear}年）<small>${unitSettings.currency}</small>`;
-      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(categoryRows, yearlyTotal);
-      bikeCosts.hidden = true;
-    } else if (costViewMode === "compare") {
-      const compareRows = bikeRows.length ? bikeRows : orderedBikeEntries().map(([bikeId]) => [displayBikeName(bikeId, bikes[bikeId]?.name), 0, "bike"]);
-      chart.querySelector("h2").textContent = "バイク別 年間費用比較";
-      const values = compareRows.map(([, amount]) => amount);
-      const labels = compareRows.map(([name]) => name.split(" ")[0]);
-      updateCostChart(chart, "バイク別 年間費用比較", values, labels);
-      costItemsTitle.innerHTML = `バイク別合計（${costViewYear}年）<small>${unitSettings.currency}</small>`;
-      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(compareRows, yearlyTotal);
-      bikeCosts.hidden = false;
-    } else {
-      updateCostChart(chart, "月別維持費の推移", monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`));
-      costItemsTitle.innerHTML = `パーツ別維持費（${costViewYear}年）<small>${unitSettings.currency}</small>`;
-      screen.querySelector(".cost-items-list").innerHTML = renderCostRows(partRows, yearlyTotal);
-      bikeCosts.hidden = costViewFilter !== "all";
+    screen.querySelectorAll("[data-cost-section]").forEach((button) => button.classList.toggle("active", button.dataset.costSection === costSection));
+    screen.querySelectorAll("[data-cost-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.costPane === costSection));
+    const hero = screen.querySelector(".cost-hero-card");
+    if (hero) {
+      hero.querySelector("strong").textContent = formatCostOrEmpty(yearlyTotal);
+      hero.querySelector("p").textContent = `月間平均 ${formatCostOrEmpty(monthlyAverage)}`;
+      hero.querySelector(".cost-sparkline").innerHTML = renderCostSparkline(monthValues);
     }
-    screen.querySelector(".cost-items footer strong").textContent = formatCurrency(yearlyTotal, unitSettings);
-    if (bikeCosts) bikeCosts.querySelector("h2").textContent = `バイク別 年間維持費（${costViewYear}年）`;
-    screen.querySelector(".bike-cost-list").innerHTML = renderBikeCostCards(costViewFilter, allYearItems);
-    screen.querySelector(".cost-record-list").innerHTML = renderCostRecordList(yearItems);
+    const summaryCards = screen.querySelectorAll('[data-cost-pane="overview"] .cost-summary article');
+    [
+      ["年間維持費", formatCostOrEmpty(yearlyTotal)],
+      [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
+    ].forEach(([label, value], index) => {
+      summaryCards[index].querySelector("span").textContent = label;
+      summaryCards[index].querySelector("strong").textContent = value;
+    });
+    const next = screen.querySelector(".cost-next-card");
+    const topPart = partRows[0]?.[0] || "チェーン交換";
+    if (next) {
+      next.querySelector("strong").textContent = topPart;
+      next.querySelector("b").textContent = yearlyTotal ? `¥${Math.max(1000, Math.round((partRows[0]?.[1] || 6000) / 1000) * 1000).toLocaleString()}〜` : "記録なし";
+    }
+    screen.querySelector('[data-cost-pane="overview"] .cost-record-list').innerHTML = renderCostRecordList(yearItems.slice(0, 3));
+    screen.querySelector(".cost-record-group-list").innerHTML = renderCostRecordGroups(recordItems);
     screen.querySelectorAll("[data-cost-filter]").forEach((button) => button.classList.toggle("active", button.dataset.costFilter === costViewFilter));
+    screen.querySelectorAll("[data-cost-record-category]").forEach((button) => button.classList.toggle("active", button.dataset.costRecordCategory === costRecordCategoryFilter));
+    const activeFilters = screen.querySelector(".cost-active-filters");
+    if (activeFilters) {
+      const filterLabels = [
+        costRecordCategoryFilter !== "all" ? costRecordCategoryLabel(costRecordCategoryFilter) : "",
+        costViewFilter !== "all" ? activeName : "",
+      ].filter(Boolean);
+      activeFilters.innerHTML = filterLabels.length ? filterLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join("") : "";
+    }
+    screen.querySelector(".cost-analysis-grid").innerHTML = renderCostAnalysisMenu();
+    const analysisMenu = screen.querySelector(".cost-analysis-menu");
+    const analysisDetail = screen.querySelector(".cost-analysis-detail");
+    if (analysisMenu && analysisDetail) {
+      const showingDetail = costAnalysisView !== "menu";
+      analysisMenu.hidden = showingDetail;
+      analysisDetail.hidden = !showingDetail;
+      if (showingDetail) analysisDetail.innerHTML = renderCostAnalysisDetail(costAnalysisView, { yearItems, allYearItems, yearlyTotal, monthValues, partRows, categoryRows, bikeRows, perKm });
+    }
     window.lucide?.createIcons();
   };
 
@@ -6392,8 +6541,54 @@ function setupPhone(phone, initialTarget = "garage") {
     const rideDelete = event.target.closest(".js-ride-delete");
     if (rideDelete) return deleteRide(rideDelete.dataset.rideId);
 
+    if (event.target.closest(".js-cost-filter-trigger")) return openCostRecordFilterSheet();
+    const costFilterChoice = event.target.closest("[data-cost-filter-choice]");
+    if (costFilterChoice) {
+      const group = costFilterChoice.dataset.costFilterChoice;
+      costFilterChoice.closest(".cost-filter-options")?.querySelectorAll("[data-cost-filter-choice]").forEach((button) => {
+        button.classList.toggle("active", button === costFilterChoice);
+      });
+      costFilterChoice.closest(".cost-filter-sheet-body")?.setAttribute(`data-${group}`, costFilterChoice.dataset.value || "all");
+      return;
+    }
+    if (event.target.closest(".js-cost-filter-reset")) {
+      const sheet = event.target.closest(".cost-filter-sheet-body");
+      sheet?.querySelectorAll('[data-cost-filter-choice="category"]').forEach((button) => button.classList.toggle("active", button.dataset.value === "all"));
+      sheet?.querySelectorAll('[data-cost-filter-choice="bike"]').forEach((button) => button.classList.toggle("active", button.dataset.value === "all"));
+      sheet?.setAttribute("data-category", "all");
+      sheet?.setAttribute("data-bike", "all");
+      return;
+    }
+    if (event.target.closest(".js-cost-filter-apply")) {
+      const sheet = event.target.closest(".cost-filter-sheet-body");
+      costRecordCategoryFilter = sheet?.querySelector('[data-cost-filter-choice="category"].active')?.dataset.value || "all";
+      costViewFilter = sheet?.querySelector('[data-cost-filter-choice="bike"].active')?.dataset.value || "all";
+      closeAllSheets();
+      return setCostView(costViewFilter);
+    }
     const costFilter = event.target.closest("[data-cost-filter]");
     if (costFilter) return setCostView(costFilter.dataset.costFilter);
+    const costRecordCategory = event.target.closest("[data-cost-record-category]");
+    if (costRecordCategory) {
+      costRecordCategoryFilter = costRecordCategory.dataset.costRecordCategory || "all";
+      return setCostView(costViewFilter);
+    }
+    const costSectionTab = event.target.closest("[data-cost-section]");
+    if (costSectionTab) {
+      costSection = costSectionTab.dataset.costSection || "overview";
+      if (costSection !== "analysis") costAnalysisView = "menu";
+      return setCostView(costViewFilter);
+    }
+    const costAnalysisButton = event.target.closest("[data-cost-analysis]");
+    if (costAnalysisButton) {
+      costSection = "analysis";
+      costAnalysisView = costAnalysisButton.dataset.costAnalysis || "menu";
+      return setCostView(costViewFilter);
+    }
+    if (event.target.closest("[data-cost-analysis-back]")) {
+      costAnalysisView = "menu";
+      return setCostView(costViewFilter);
+    }
     const costMode = event.target.closest("[data-cost-mode]");
     if (costMode) {
       costViewMode = costMode.dataset.costMode || "yearly";

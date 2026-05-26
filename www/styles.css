@@ -505,6 +505,11 @@ h2 {
 .chart-card,
 .cost-items,
 .bike-costs,
+.cost-hero-card,
+.cost-next-card,
+.cost-record-month,
+.cost-analysis-detail-card,
+.cost-km-summary,
 .bike-cost-summary,
 .maintenance-history,
 .active-bike-card,
@@ -524,6 +529,11 @@ h2 {
 .chart-card,
 .cost-items,
 .bike-costs,
+.cost-hero-card,
+.cost-next-card,
+.cost-record-month,
+.cost-analysis-detail-card,
+.cost-km-summary,
 .bike-cost-summary,
 .maintenance-history,
 .active-bike-card,
@@ -3828,7 +3838,8 @@ input[readonly] {
 .cost-lead:empty {
   display: none;
 }
-.cost-bike-tabs {
+.cost-bike-tabs,
+.cost-category-tabs {
   display: flex;
   gap: 10px;
   overflow-x: auto;
@@ -3836,8 +3847,14 @@ input[readonly] {
   padding-bottom: 2px;
   scrollbar-width: none;
 }
-.cost-bike-tabs::-webkit-scrollbar { display: none; }
-.cost-bike-tabs button {
+.cost-bike-tabs.secondary {
+  margin-top: -4px;
+  margin-bottom: 16px;
+}
+.cost-bike-tabs::-webkit-scrollbar,
+.cost-category-tabs::-webkit-scrollbar { display: none; }
+.cost-bike-tabs button,
+.cost-category-tabs button {
   flex: 0 0 auto;
   min-width: 92px;
   min-height: 40px;
@@ -3849,10 +3866,475 @@ input[readonly] {
   font-weight: 800;
   white-space: nowrap;
 }
-.cost-bike-tabs .active {
+.cost-bike-tabs.secondary button {
+  min-width: 76px;
+  min-height: 34px;
+  font-size: 12px;
+}
+.cost-bike-tabs .active,
+.cost-category-tabs .active {
   border-color: var(--costAccent);
   background: color-mix(in srgb, var(--costAccent) 24%, transparent);
   color: var(--costAccent);
+}
+.cost-category-tabs button {
+  min-width: 82px;
+}
+.cost-section-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 -16px 16px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  backdrop-filter: blur(12px);
+}
+.cost-section-tabs button {
+  position: relative;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--costMuted);
+  cursor: pointer;
+  font-weight: 900;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+.cost-section-tabs button::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  border-radius: 999px 999px 0 0;
+  background: transparent;
+  content: "";
+}
+.cost-section-tabs button:active {
+  transform: translateY(1px);
+}
+.cost-section-tabs button.active,
+.cost-section-tabs button:focus-visible {
+  color: var(--costAccent);
+}
+.cost-section-tabs button.active::after,
+.cost-section-tabs button:focus-visible::after {
+  background: var(--costAccent);
+}
+.cost-pane {
+  display: none;
+}
+.cost-pane.active {
+  display: block;
+}
+.cost-hero-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 108px;
+  align-items: end;
+  gap: 16px;
+}
+.cost-hero-card span,
+.cost-next-card span,
+.cost-detail-filter-row,
+.cost-analysis-card span,
+.cost-km-summary span,
+.cost-km-summary p,
+.cost-record-month header h2,
+.cost-analysis-detail-card header span {
+  color: var(--costMuted);
+}
+.cost-hero-card strong {
+  display: block;
+  margin-top: 6px;
+  color: var(--costStrong);
+  font-size: 32px;
+  line-height: 1;
+  letter-spacing: 0;
+}
+.cost-hero-card p {
+  margin: 8px 0 0;
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 850;
+}
+.cost-sparkline {
+  height: 78px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  align-items: end;
+  gap: 6px;
+}
+.cost-sparkline span {
+  height: var(--h);
+  min-height: 10px;
+  border-radius: 999px 999px 3px 3px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--costAccent) 90%, white), #0f58b8);
+}
+.cost-next-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.cost-next-card div {
+  min-width: 0;
+}
+.cost-next-card svg {
+  width: 18px;
+  height: 18px;
+}
+.cost-next-card div > svg {
+  float: left;
+  width: 24px;
+  height: 24px;
+  margin: 2px 10px 20px 0;
+  color: var(--amber);
+}
+.cost-next-card strong,
+.cost-next-card p,
+.cost-next-card span {
+  display: block;
+  margin: 0;
+}
+.cost-next-card strong {
+  margin-top: 4px;
+  color: var(--costText);
+}
+.cost-next-card p {
+  margin-top: 2px;
+  color: var(--costMuted);
+  font-size: 12px;
+}
+.cost-next-card b {
+  color: var(--costStrong);
+  white-space: nowrap;
+}
+.cost-record-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.cost-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -2px 0 12px;
+}
+.cost-active-filters:empty {
+  display: none;
+}
+.cost-active-filters span {
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--costAccent) 34%, var(--line));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--costAccent) 12%, transparent);
+  color: var(--costAccent);
+  font-size: 12px;
+  font-weight: 900;
+}
+.cost-search {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255,255,255,.035);
+  color: var(--costMuted);
+}
+.cost-search input {
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--costText);
+  font: inherit;
+  font-size: 13px;
+}
+.cost-filter-sheet .sheet-header {
+  margin-bottom: 4px;
+}
+.cost-filter-sheet {
+  overflow-y: auto;
+}
+.cost-filter-sheet-body {
+  display: grid;
+  gap: 18px;
+}
+.cost-filter-sheet-body h3 {
+  margin: 0 0 10px;
+  color: var(--costText);
+  font-size: 14px;
+}
+.cost-filter-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cost-filter-options button {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+  color: var(--costText);
+  font-weight: 850;
+  text-align: left;
+}
+.cost-filter-options button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cost-filter-options button svg {
+  width: 18px;
+  height: 18px;
+  color: transparent;
+}
+.cost-filter-options button.active {
+  border-color: var(--costAccent);
+  background: color-mix(in srgb, var(--costAccent) 14%, transparent);
+  color: var(--costAccent);
+}
+.cost-filter-options button.active svg {
+  color: var(--costAccent);
+}
+.cost-filter-sheet-body footer {
+  position: sticky;
+  bottom: -16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 12px 0 0;
+  background: var(--surface);
+}
+.cost-record-month {
+  padding: 0;
+  overflow: hidden;
+}
+.cost-record-month header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 8px;
+}
+.cost-record-month header h2 {
+  margin: 0;
+  font-size: 13px;
+}
+.cost-record-month header strong {
+  color: var(--costStrong);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cost-record-month .cost-record-card {
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+.cost-analysis-menu .section-head p {
+  margin: 2px 0 0;
+  color: var(--costMuted);
+  font-size: 12px;
+}
+.cost-analysis-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.cost-analysis-card {
+  min-height: 128px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panelGradient);
+  box-shadow: var(--cardShadow);
+  color: var(--costText);
+  text-align: left;
+}
+.cost-analysis-card svg {
+  width: 28px;
+  height: 28px;
+  color: var(--analysisColor, var(--costAccent));
+}
+.cost-analysis-card strong {
+  font-size: 15px;
+}
+.cost-analysis-card span {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.cost-analysis-card.blue { --analysisColor: var(--costAccent); }
+.cost-analysis-card.green { --analysisColor: var(--green); }
+.cost-analysis-card.purple { --analysisColor: #9a72f2; }
+.cost-analysis-card.orange { --analysisColor: var(--orange); }
+.cost-analysis-card.cyan { --analysisColor: #36c5d6; }
+.cost-analysis-card.pink { --analysisColor: #f25f87; }
+.cost-analysis-back {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--costText);
+  font-weight: 900;
+}
+.cost-analysis-back svg {
+  width: 20px;
+  height: 20px;
+}
+.cost-detail-filter-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 850;
+}
+.cost-detail-filter-row span {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255,255,255,.025);
+}
+.cost-analysis-detail-card header {
+  margin-bottom: 12px;
+}
+.cost-analysis-split {
+  display: grid;
+  gap: 16px;
+}
+.cost-donut {
+  width: min(210px, 70vw);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  border-radius: 50%;
+  background: conic-gradient(var(--segments));
+}
+.cost-donut::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 56%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cost-donut span {
+  grid-area: 1 / 1;
+  z-index: 1;
+  color: var(--costStrong);
+  font-weight: 950;
+}
+.cost-donut.empty {
+  background: rgba(255,255,255,.06);
+}
+.cost-analysis-detail-card .cost-items-list article {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 92px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.cost-analysis-detail-card .cost-items-list article:last-child {
+  border-bottom: 0;
+}
+.cost-analysis-detail-card .cost-items-list i,
+.cost-analysis-detail-card .cost-items-list svg {
+  width: 18px;
+  height: 18px;
+  color: var(--costAccent);
+}
+.cost-analysis-detail-card .cost-items-list b,
+.cost-analysis-detail-card .cost-items-list strong {
+  color: var(--costText);
+}
+.cost-analysis-detail-card .cost-items-list b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cost-analysis-detail-card .cost-items-list strong,
+.cost-analysis-detail-card .cost-items-list span {
+  text-align: right;
+  white-space: nowrap;
+}
+.cost-analysis-detail-card .cost-items-list strong {
+  color: var(--costStrong);
+}
+.cost-analysis-detail-card .cost-items-list article > span:last-child {
+  color: var(--costMuted);
+  font-size: 12px;
+}
+.cost-year-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.cost-per-km-list {
+  display: grid;
+  gap: 12px;
+}
+.cost-per-km-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  align-items: center;
+  gap: 10px;
+}
+.cost-per-km-list span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cost-per-km-list strong {
+  color: var(--costStrong);
+  white-space: nowrap;
+}
+.cost-year-list article,
+.cost-km-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255,255,255,.025);
+}
+.cost-year-list strong,
+.cost-km-summary strong {
+  color: var(--costStrong);
+}
+.cost-km-summary {
+  display: grid;
+  margin-bottom: 12px;
+}
+.cost-km-summary strong {
+  font-size: 28px;
+  letter-spacing: 0;
 }
 .subtle-icon {
   background: rgba(255,255,255,.025);
@@ -4350,19 +4832,34 @@ input[readonly] {
   text-align: right;
   white-space: nowrap;
 }
-.bike-costs > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bike-costs > div,
+.cost-analysis-detail-card .bike-cost-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .bike-costs article {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgba(255,255,255,.03);
 }
-.bike-costs article.selected { border-color: var(--blue); }
-.bike-costs img { height: 92px; }
-.bike-costs h3, .bike-costs p, .bike-costs strong, .bike-costs .outline-pill { margin-left: 10px; }
-.bike-costs h3 { font-size: 14px; }
-.bike-costs p { font-size: 12px; margin-bottom: 3px; }
-.bike-costs strong { display: block; margin-bottom: 8px; }
+.cost-analysis-detail-card .bike-cost-list article {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255,255,255,.03);
+}
+.bike-costs article.selected,
+.cost-analysis-detail-card .bike-cost-list article.selected { border-color: var(--blue); }
+.bike-costs img,
+.cost-analysis-detail-card .bike-cost-list img { width: 100%; height: 92px; object-fit: cover; }
+.bike-costs h3, .bike-costs p, .bike-costs strong, .bike-costs .outline-pill,
+.cost-analysis-detail-card .bike-cost-list h3,
+.cost-analysis-detail-card .bike-cost-list p,
+.cost-analysis-detail-card .bike-cost-list strong { margin-left: 10px; margin-right: 10px; }
+.bike-costs h3,
+.cost-analysis-detail-card .bike-cost-list h3 { font-size: 14px; }
+.bike-costs p,
+.cost-analysis-detail-card .bike-cost-list p { font-size: 12px; margin-bottom: 3px; }
+.bike-costs strong,
+.cost-analysis-detail-card .bike-cost-list strong { display: block; margin-bottom: 8px; }
 .cost-records {
   margin-top: 16px;
 }

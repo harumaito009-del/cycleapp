@@ -324,31 +324,53 @@
             </div>
           </header>
           <p class="cost-lead"></p>
-          <div class="cost-bike-tabs" aria-label="表示対象">
-            <button class="active" data-cost-filter="all">全体</button>
-            <button data-cost-filter="new-road">NEW ROAD PRO</button>
-            <button data-cost-filter="aero-rs">AERO RS</button>
-            <button data-cost-filter="climb-sl">CLIMB SL</button>
-          </div>
-          <div class="segment-control cost-mode-control"><button data-cost-mode="monthly">月別</button><button class="active" data-cost-mode="yearly">年別</button><button data-cost-mode="compare">比較</button></div>
-          <div class="year-switch"><button class="icon-button subtle-icon" data-cost-year="-1" type="button" aria-label="前年"><i data-lucide="chevron-left"></i></button><strong>2026年</strong><button class="icon-button subtle-icon" data-cost-year="1" type="button" aria-label="翌年"><i data-lucide="chevron-right"></i></button></div>
+          <nav class="cost-section-tabs" aria-label="維持費表示">
+            <button class="active" type="button" data-cost-section="overview">概要</button>
+            <button type="button" data-cost-section="records">費用記録</button>
+            <button type="button" data-cost-section="analysis">分析</button>
+          </nav>
 
-          <section class="active-bike-card">
-            <span>表示中</span>
-            <strong>全体</strong>
+          <section class="cost-pane active" data-cost-pane="overview">
+            <section class="cost-hero-card">
+              <div>
+                <span>今年の合計</span>
+                <strong>¥46,820</strong>
+                <p>月間平均 ¥3,902</p>
+              </div>
+              <div class="cost-sparkline" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </section>
+            <section class="cost-summary">
+              <article><span>年間維持費</span><strong>¥46,820</strong></article>
+              <article><span>1 kmあたり</span><strong>¥8.92 / km</strong></article>
+            </section>
+            <section class="cost-next-card">
+              <div><i data-lucide="flame"></i><span>次にかかりそうな費用</span><strong>チェーン交換</strong><p>目安：あと 350 km</p></div>
+              <b>¥6,000〜</b>
+              <i data-lucide="chevron-right"></i>
+            </section>
+            <section class="cost-records">
+              <div class="section-head compact"><h2>最近の記録</h2><button class="text-action" type="button" data-cost-section="records">すべて見る</button></div>
+              <div class="cost-record-list"></div>
+            </section>
           </section>
-          <section class="cost-summary">
-            <article><span>年間維持費（合計）</span><strong>¥46,820</strong></article>
-            <article><span>月間維持費</span><strong>¥3,902</strong></article>
-            <article><span>1 kmあたりの維持費</span><strong>¥8.92 / km</strong></article>
-            <article><span>年間見込み</span><strong>¥46,820</strong></article>
+
+          <section class="cost-pane" data-cost-pane="records">
+            <div class="cost-record-tools">
+              <label class="cost-search"><i data-lucide="search"></i><input type="search" placeholder="検索（内容・金額・メモ）" aria-label="費用記録を検索"></label>
+              <button class="icon-button subtle-icon js-cost-filter-trigger" type="button" aria-label="絞り込み"><i data-lucide="sliders-horizontal"></i></button>
+            </div>
+            <div class="cost-active-filters"></div>
+            <div class="cost-record-group-list"></div>
           </section>
-          <section class="chart-card"><h2>月別維持費の推移</h2><div class="bar-chart"><span style="--h:18%"></span><span style="--h:42%"></span><span style="--h:74%"></span><span style="--h:42%"></span><span style="--h:50%"></span><span style="--h:90%"></span><span style="--h:44%"></span><span style="--h:30%"></span><span style="--h:55%"></span><span style="--h:34%"></span><span style="--h:20%"></span><span style="--h:8%"></span></div><div class="month-labels">1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月</div></section>
-          <section class="cost-items"><h2>パーツ別維持費（2026年）<small>円</small></h2><div class="cost-items-list"></div><footer><b>合計</b><strong>¥46,820</strong><span>100%</span></footer></section>
-          <section class="bike-costs"><h2>バイク別 年間維持費（2026年）</h2><div class="bike-cost-list"></div></section>
-          <section class="cost-records">
-            <div class="section-head compact"><h2>費用記録</h2><button class="text-action js-cost-add" type="button"><i data-lucide="plus"></i>追加</button></div>
-            <div class="cost-record-list"></div>
+
+          <section class="cost-pane" data-cost-pane="analysis">
+            <div class="cost-analysis-menu">
+              <div class="section-head compact">
+                <div><h2>分析メニュー</h2><p>見たい項目を選んで詳細を確認できます</p></div>
+              </div>
+              <div class="cost-analysis-grid"></div>
+            </div>
+            <div class="cost-analysis-detail" hidden></div>
           </section>
         </section>
 
