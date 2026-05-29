@@ -69,7 +69,7 @@
               <div class="bike-showcase-body">
                 <div class="bike-card-title">
                   <h3>CLIMB SL</h3>
-                  <span class="maintenance-chip status-orange"><i data-lucide="wrench"></i><span><small>タイヤ</small><b>要確認</b></span></span>
+                  <span class="maintenance-chip status-orange"><i data-lucide="wrench"></i><span><small>タイヤ</small><b>確認</b></span></span>
                 </div>
                 <div class="bike-support-stats">
                   <div><small>今月走行</small><strong>86 km</strong></div>
@@ -88,8 +88,7 @@
               <article class="nav-target" data-target="maintenance"><i data-lucide="wrench"></i><span>整備状況</span><strong class="blue">確認推奨</strong></article>
             </div>
             <div class="status-grid">
-              <article class="green"><i data-lucide="check-check"></i><span>確認済み</span><strong>1</strong></article>
-              <article class="blue"><i data-lucide="eye"></i><span>要確認</span><strong>1</strong></article>
+              <article class="blue"><i data-lucide="eye"></i><span>確認</span><strong>1</strong></article>
               <article class="amber"><i data-lucide="calendar-clock"></i><span>延期中</span><strong>1</strong></article>
               <article class="red"><i data-lucide="circle-alert"></i><span>要整備</span><strong>0</strong></article>
             </div>
@@ -155,7 +154,6 @@
           <header class="app-header">
             <h1>ライド履歴</h1>
             <div class="header-actions">
-              <button class="icon-button nav-target" data-target="entry" type="button" aria-label="ライド登録"><i data-lucide="plus"></i></button>
               <button class="text-action js-ride-sort-trigger" type="button"><i data-lucide="arrow-up-down"></i>並び替え</button>
               <button class="text-action js-ride-filter-trigger" type="button"><i data-lucide="filter"></i>フィルター</button>
             </div>
@@ -373,6 +371,10 @@
             <div class="cost-analysis-detail" hidden></div>
           </section>
         </section>
+
+        <button class="ride-add-fab nav-target" data-target="entry" type="button" aria-label="ライドを追加">
+          <i data-lucide="plus"></i>
+        </button>
 
         <nav class="bottom-nav" aria-label="メニュー">
           <button class="nav-button active" data-target="garage"><i data-lucide="house"></i><span>ホーム</span></button>

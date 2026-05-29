@@ -50,7 +50,7 @@ const bikes = {
     role: "サブバイク",
     roleClass: "muted",
     image: BIKE_IMAGES["climb-sl"],
-    status: "要確認",
+    status: "確認",
     statusClass: "check",
     monthlyDistance: "86",
     distance: "1,128",
@@ -93,13 +93,13 @@ const maintenanceCycleWheelHtml = (name, selectedValue) => {
   `;
 };
 
-const MAINTENANCE_STATUS_ORDER = ["needs_service", "pending_check", "snoozed", "checked_ok", "completed"];
+const MAINTENANCE_STATUS_ORDER = ["needs_service", "pending_check", "snoozed"];
 const MAINTENANCE_STATUS_META = {
   needs_service: { label: "要整備", icon: "circle-alert", className: "needs-service" },
-  pending_check: { label: "要確認", icon: "eye", className: "pending-check" },
+  pending_check: { label: "確認", icon: "eye", className: "pending-check" },
   snoozed: { label: "延期中", icon: "calendar-clock", className: "snoozed" },
-  checked_ok: { label: "確認済み", icon: "check-check", className: "checked-ok" },
-  completed: { label: "整備済み", icon: "badge-check", className: "completed" },
+  checked_ok: { label: "OK", icon: "check-check", className: "checked-ok" },
+  completed: { label: "完了", icon: "badge-check", className: "completed" },
 };
 const STATUS_ICON_ALIASES = {
   "search-check": "eye",
@@ -266,8 +266,8 @@ const PART_CATEGORY_ICON = {
 };
 const PART_STATUS_META = {
   good: { label: "良好", className: "good", icon: "check-circle" },
-  needs_check: { label: "要確認", className: "needs-check", icon: "eye" },
-  caution: { label: "要確認", className: "caution", icon: "alert-triangle" },
+  needs_check: { label: "確認", className: "needs-check", icon: "eye" },
+  caution: { label: "確認", className: "caution", icon: "alert-triangle" },
   replacement_candidate: { label: "交換近い", className: "replacement", icon: "circle-alert" },
   needs_service: { label: "期限超過", className: "needs-service", icon: "circle-alert" },
 };
@@ -696,12 +696,12 @@ function todayISO(offsetDays = 0) {
 }
 function statusLabel(status) {
   return {
-    pending_check: "要確認",
-    checked_ok: "確認済み",
+    pending_check: "確認",
+    checked_ok: "OK",
     needs_service: "要整備",
-    completed: "整備済み",
+    completed: "完了",
     snoozed: "延期中",
-  }[status] || "要確認";
+  }[status] || "確認";
 }
 function formatNumber(value, digits = 1) {
   const fixed = Number(value).toFixed(digits);
@@ -784,7 +784,7 @@ function setupPhone(phone, initialTarget = "garage") {
   let costRecordCategoryFilter = "all";
   let maintenanceStatusFilter = "all";
   let maintenanceBikeFilter = "all";
-  const createDefaultMaintenanceCollapsedBlocks = () => new Set(MAINTENANCE_STATUS_ORDER);
+  const createDefaultMaintenanceCollapsedBlocks = () => new Set();
   let collapsedMaintenanceBlocks = createDefaultMaintenanceCollapsedBlocks();
   let detailHistoryFilter = "all";
   let notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...loadStoredObject(NOTIFICATION_SETTINGS_KEY, {}) };
@@ -1551,7 +1551,7 @@ function setupPhone(phone, initialTarget = "garage") {
       },
       "climb-sl": {
         name: "CLIMB SL", type: "ロード", role: "サブバイク", roleClass: "muted", image: BIKE_IMAGES["climb-sl"],
-        status: "要確認", statusClass: "check", monthlyDistance: "86", distance: "1,128", hours: "74",
+        status: "確認", statusClass: "check", monthlyDistance: "86", distance: "1,128", hours: "74",
         next: "タイヤ交換", nextSub: "優先確認", yearlyCost: "¥12,760", costPerKm: "¥11.31",
         recentCost: "¥2,800", topParts: [["タイヤ", "¥6,540"], ["スプロケット", "¥2,600"], ["ブレーキ", "¥2,180"]],
       },
@@ -1809,8 +1809,8 @@ function setupPhone(phone, initialTarget = "garage") {
       target: "maintenance",
       title: `${item.title.replace("交換", "の状態")}を確認してください`,
       body: overKm > 0
-        ? `交換目安を ${formatDistance(overKm, unitSettings, 0)} 超えています。問題なければ確認済みにできます。`
-        : `${bike?.name || "バイク"} の状態を確認してください。問題なければ確認済みにできます。`,
+        ? `交換目安を ${formatDistance(overKm, unitSettings, 0)} 超えています。問題なければOKにできます。`
+        : `${bike?.name || "バイク"} の状態を確認してください。問題なければOKにできます。`,
       time: "今日",
       color: overKm > 0 ? "orange" : "blue",
       icon: "eye",
@@ -1977,6 +1977,93 @@ function setupPhone(phone, initialTarget = "garage") {
     .filter((key) => bikes[key])
     .map((key) => [key, bikes[key]])
     .sort((a, b) => (a[1]?.status === "sold" ? 1 : 0) - (b[1]?.status === "sold" ? 1 : 0));
+
+  const renderBikeFilterTabs = ({ activeKey = "all", allAttribute, bikeAttribute }) => {
+    const entries = orderedBikeEntries();
+    const allButton = `<button class="${activeKey === "all" ? "active" : ""}" ${allAttribute}="all" data-bike-filter-static="true" type="button">全体</button>`;
+    const bikeButton = ([bikeId, bike]) => `<button class="${activeKey === bikeId ? "active" : ""}" ${bikeAttribute}="${escapeHtml(bikeId)}" data-bike-filter-item="${escapeHtml(bikeId)}" type="button">${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`;
+    const menuButton = ([bikeId, bike]) => `<button class="${activeKey === bikeId ? "active" : ""}" ${bikeAttribute}="${escapeHtml(bikeId)}" data-bike-filter-menu-item="${escapeHtml(bikeId)}" type="button" hidden>${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`;
+    return `
+      ${allButton}
+      ${entries.map(bikeButton).join("")}
+      <span class="bike-filter-overflow" hidden>
+        <button class="bike-filter-more" type="button" aria-label="さらに表示">+0</button>
+        <span class="bike-filter-menu">
+          ${entries.map(menuButton).join("")}
+        </span>
+      </span>
+    `;
+  };
+
+  let bikeFilterLayoutFrame = 0;
+  const layoutBikeFilterTabs = (bar) => {
+    const allButton = bar.querySelector(":scope > [data-bike-filter-static]");
+    const bikeButtons = [...bar.querySelectorAll(":scope > [data-bike-filter-item]")];
+    const overflow = bar.querySelector(":scope > .bike-filter-overflow");
+    const moreButton = overflow?.querySelector(".bike-filter-more");
+    const menuButtons = [...(overflow?.querySelectorAll("[data-bike-filter-menu-item]") || [])];
+    if (!allButton || !overflow || !moreButton || !bikeButtons.length) return;
+
+    bikeButtons.forEach((button) => { button.hidden = false; });
+    menuButtons.forEach((button) => { button.hidden = true; });
+    overflow.hidden = true;
+    overflow.style.visibility = "hidden";
+    overflow.classList.remove("is-open");
+
+    const availableWidth = Math.floor(bar.clientWidth);
+    if (!availableWidth) {
+      overflow.style.visibility = "";
+      return;
+    }
+
+    const styles = getComputedStyle(bar);
+    const gap = parseFloat(styles.columnGap || styles.gap) || 0;
+    const widthOf = (element) => Math.ceil(element.getBoundingClientRect().width);
+    const allWidth = widthOf(allButton);
+    const bikeWidths = bikeButtons.map(widthOf);
+    const allVisibleWidth = allWidth + bikeWidths.reduce((sum, width) => sum + width, 0) + gap * bikeButtons.length;
+
+    if (allVisibleWidth <= availableWidth) {
+      overflow.style.visibility = "";
+      return;
+    }
+
+    overflow.hidden = false;
+    moreButton.textContent = `+${bikeButtons.length}`;
+    const moreWidth = widthOf(overflow);
+    let visibleCount = 0;
+    let visibleBikeWidth = 0;
+
+    for (let index = 0; index < bikeButtons.length - 1; index += 1) {
+      const nextWidth = visibleBikeWidth + bikeWidths[index];
+      const nextCount = index + 1;
+      const totalWidth = allWidth + nextWidth + moreWidth + gap * (nextCount + 1);
+      if (totalWidth > availableWidth) break;
+      visibleBikeWidth = nextWidth;
+      visibleCount = nextCount;
+    }
+
+    const hiddenIds = new Set();
+    bikeButtons.forEach((button, index) => {
+      const hidden = index >= visibleCount;
+      button.hidden = hidden;
+      if (hidden) hiddenIds.add(button.dataset.bikeFilterItem);
+    });
+    menuButtons.forEach((button) => {
+      button.hidden = !hiddenIds.has(button.dataset.bikeFilterMenuItem);
+    });
+    moreButton.textContent = `+${hiddenIds.size}`;
+    moreButton.classList.toggle("active", menuButtons.some((button) => !button.hidden && button.classList.contains("active")));
+    overflow.hidden = hiddenIds.size === 0;
+    overflow.style.visibility = "";
+  };
+  const layoutAllBikeFilterTabs = () => {
+    phone.querySelectorAll(".cost-bike-tabs, .maintenance-bike-tabs").forEach(layoutBikeFilterTabs);
+  };
+  const scheduleBikeFilterLayout = () => {
+    cancelAnimationFrame(bikeFilterLayoutFrame);
+    bikeFilterLayoutFrame = requestAnimationFrame(layoutAllBikeFilterTabs);
+  };
 
   const costCategoryMeta = (category) => COST_CATEGORIES.find(([value]) => value === category) || COST_CATEGORIES.at(-1);
   const costPartLabel = (part) => COST_PART_OPTIONS.find(([value, label]) => value === part || label === part)?.[1] || part || "未分類";
@@ -2219,7 +2306,12 @@ function setupPhone(phone, initialTarget = "garage") {
     if (!screen) return;
     const tabs = screen.querySelector(".cost-bike-tabs");
     if (tabs) {
-      tabs.innerHTML = `<button data-cost-filter="all">全体</button>${orderedBikeEntries().map(([bikeId, bike]) => `<button data-cost-filter="${escapeHtml(bikeId)}">${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`).join("")}`;
+      tabs.innerHTML = renderBikeFilterTabs({
+        activeKey: costViewFilter,
+        allAttribute: "data-cost-filter",
+        bikeAttribute: "data-cost-filter",
+      });
+      scheduleBikeFilterLayout();
     }
     const yearItems = filteredCostItems(true);
     const allYearItems = collectCostData().filter((item) => costDateYear(item) === costViewYear);
@@ -2570,7 +2662,6 @@ function setupPhone(phone, initialTarget = "garage") {
     const status = overviewStatusFromParts(bikeParts, bikeMaintenance);
     const nextMaintenance = overviewNextMaintenance(bikeId);
     const nextMaintenanceLabel = nextMaintenance ? maintenancePartLabelSafe(nextMaintenance.part) : "\u4e88\u5b9a\u306a\u3057";
-    const nextMaintenanceMeta = nextMaintenance ? maintenanceStatusLabel(nextMaintenance.status) : "\u3059\u3079\u3066\u843d\u3061\u7740\u3044\u3066\u3044\u307e\u3059";
     const nextRemaining = nextMaintenance ? maintenanceRemainingText(nextMaintenance) : "\u5fc5\u8981\u306b\u306a\u3063\u305f\u3089\u8868\u793a\u3057\u307e\u3059";
     const costSummary = overviewCostSummary(bikeId);
     const infoRows = [
@@ -2591,12 +2682,13 @@ function setupPhone(phone, initialTarget = "garage") {
         <div><span class="overview-kicker">\u30d0\u30a4\u30af\u5168\u4f53\u306e\u72b6\u614b</span><h2>${status.label}</h2><p>${escapeHtml(status.sub)}</p></div>
         <i data-lucide="${status.tone === "red" ? "circle-alert" : status.tone === "amber" ? "eye" : "check-check"}"></i>
       </article>
-      <button class="overview-card overview-info-card js-edit-bike" type="button">
-        <div class="section-head compact"><h2>\u57fa\u672c\u60c5\u5831</h2><span>\u30bf\u30c3\u30d7\u3057\u3066\u7de8\u96c6</span></div>
-        <div class="overview-info-grid">${infoRows}</div><i class="overview-card-chevron" data-lucide="chevron-right"></i>
-      </button>
+      <article class="overview-card overview-maintenance-card">
+        <div class="section-head compact"><h2>\u6b21\u56de\u6574\u5099</h2><span>\u6b21\u306b\u3084\u308b\u3053\u3068</span></div>
+        <div class="overview-next-maintenance"><i data-lucide="${nextMaintenance ? MAINTENANCE_STATUS_META[nextMaintenance.status]?.icon || "wrench" : "circle-check"}"></i><div><strong>${escapeHtml(nextMaintenanceLabel)}</strong><p>${escapeHtml(nextRemaining)}</p></div></div>
+        <div class="overview-card-actions"><button class="mini-action js-bike-maintenance-chip" data-bike-id="${escapeHtml(bikeId)}" data-item-id="${escapeHtml(nextMaintenance?.id || "")}" type="button">\u5bfe\u5fdc\u3059\u308b</button></div>
+      </article>
       <article class="overview-card overview-maintenance-summary-card">
-        <div class="section-head compact"><h2>\u6574\u5099\u72b6\u614b\u306e\u8981\u7d04</h2><span>\u8a73\u7d30\u306f\u30d1\u30fc\u30c4 / \u6574\u5099\u3078</span></div>
+        <div class="section-head compact"><h2>\u6574\u5099\u72b6\u614b\u306e\u8981\u7d04</h2><span>\u5168\u4f53\u306e\u4ff0\u77b0</span></div>
         <div class="overview-maintenance-summary-grid">
           <article class="good"><span>\u6b63\u5e38</span><strong>${partSummary.good}</strong></article>
           <article class="needs-check"><span>\u8981\u78ba\u8a8d</span><strong>${partSummary.needs_check}</strong></article>
@@ -2605,15 +2697,14 @@ function setupPhone(phone, initialTarget = "garage") {
         </div>
         <div class="overview-card-actions"><button class="mini-action js-detail-tab-link" data-detail-tab-target="parts" type="button">\u30d1\u30fc\u30c4\u3092\u898b\u308b</button><button class="mini-action primary js-bike-maintenance-chip" data-bike-id="${escapeHtml(bikeId)}" data-item-id="" type="button">\u6574\u5099\u753b\u9762\u3078</button></div>
       </article>
-      <article class="overview-card overview-maintenance-card">
-        <div class="section-head compact"><h2>\u6b21\u56de\u6574\u5099</h2><span>${escapeHtml(nextMaintenanceMeta)}</span></div>
-        <div class="overview-next-maintenance"><i data-lucide="${nextMaintenance ? MAINTENANCE_STATUS_META[nextMaintenance.status]?.icon || "wrench" : "circle-check"}"></i><div><strong>${escapeHtml(nextMaintenanceLabel)}</strong><p>${escapeHtml(nextRemaining)}</p></div></div>
-        <div class="overview-card-actions"><button class="mini-action js-bike-maintenance-chip" data-bike-id="${escapeHtml(bikeId)}" data-item-id="${escapeHtml(nextMaintenance?.id || "")}" type="button">\u5bfe\u5fdc\u3059\u308b</button></div>
-      </article>
       <article class="overview-card overview-cost-card">
-        <div class="section-head compact"><h2>\u7dad\u6301\u8cbb</h2><button class="text-action nav-target" data-target="costs" data-cost-bike="${escapeHtml(bikeId)}" type="button">\u8a73\u7d30<i data-lucide="chevron-right"></i></button></div>
+        <div class="section-head compact"><h2>\u7dad\u6301\u8cbb</h2><button class="text-action nav-target" data-target="costs" data-cost-bike="${escapeHtml(bikeId)}" type="button">\u6240\u6709\u30b3\u30b9\u30c8\u628a\u63e1<i data-lucide="chevron-right"></i></button></div>
         <div class="bike-cost-summary-grid overview-cost-grid"><article><span>\u4eca\u5e74\u306e\u7dad\u6301\u8cbb</span><strong>${formatCurrency(costSummary.total, unitSettings)}</strong></article><article><span>1 ${unitSettings.distance}\u3042\u305f\u308a</span><strong>${formatCostPerDistance(costSummary.perKm, unitSettings)}</strong></article><article><span>\u76f4\u8fd1\u306e\u8cbb\u7528</span><strong>${costSummary.latest}</strong></article></div>
       </article>
+      <button class="overview-card overview-info-card js-edit-bike" type="button">
+        <div class="section-head compact"><h2>\u57fa\u672c\u60c5\u5831\u306e\u8981\u7d04</h2><span>\u8a73\u7d30\u306f\u5727\u7e2e\u8868\u793a</span></div>
+        <div class="overview-info-grid">${infoRows}</div><i class="overview-card-chevron" data-lucide="chevron-right"></i>
+      </button>
     `;
     window.lucide?.createIcons();
   };
@@ -3581,7 +3672,7 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const maintenanceChipStatusCopy = (ui) => {
     if (ui.tone === "red") return "今すぐ整備";
-    if (ui.tone === "orange") return "要確認";
+    if (ui.tone === "orange") return "確認";
     if (ui.tone === "amber") return "まもなく整備";
     return maintenanceDueCopy(compactMaintenanceLabel(ui.label));
   };
@@ -3646,7 +3737,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (item?.status === "needs_service") return "整備が必要な状態として保存されています。記録を残すと次の目安に進みます。";
     if (item?.status === "pending_check") return "確認待ちです。";
     if (item?.status === "snoozed") return "指定したタイミングまで確認項目を控えめに表示しています。";
-    if (item?.status === "checked_ok") return "状態確認済みです。次の確認距離まで通知を控えます。";
+    if (item?.status === "checked_ok") return "状態確認OKです。次の確認距離まで通知を控えます。";
     return "整備記録として保存されています。";
   }
 
@@ -4120,7 +4211,7 @@ function setupPhone(phone, initialTarget = "garage") {
       <label class="form-field"><span>作業内容</span><select name="work">${["チェーン洗浄・注油","チェーン交換","ブレーキ調整","タイヤ交換","ワイヤー交換","その他"].map((v) => `<option>${v}</option>`).join("")}</select></label>
       <label class="form-field"><span>実施日</span><input name="date" type="date" value="2024-05-20"></label>
       <label class="form-field"><span>費用</span><input name="cost" inputmode="numeric" placeholder="3200"></label>
-      <label class="form-field"><span>状態</span><select name="status"><option>良好</option><option>注意</option><option>要確認</option></select></label>
+      <label class="form-field"><span>状態</span><select name="status"><option>良好</option><option>注意</option><option>確認</option></select></label>
       <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="作業メモ"></textarea></label>
       <div class="sheet-actions full"><button class="primary-action js-save-maintenance" type="button">保存する</button><button class="danger-action js-close-sheet" type="button">キャンセル</button></div>
     </div>
@@ -4187,7 +4278,7 @@ function setupPhone(phone, initialTarget = "garage") {
       lastNotifiedAt: null,
     });
     closeAllSheets();
-    showToast("確認済みにしました");
+    showToast("確認OKにしました");
   };
 
   const legacyMarkMaintenanceNeedsService = (itemId, note = "") => {
@@ -4249,7 +4340,7 @@ function setupPhone(phone, initialTarget = "garage") {
       snoozedUntilKm: null,
       lastNotifiedAt: null,
     });
-    showToast("整備済みとして記録しました");
+    showToast("整備を記録しました");
   };
 
   const findComponent = (componentId) => bikeComponents.find((component) => component.id === componentId);
@@ -4326,7 +4417,7 @@ function setupPhone(phone, initialTarget = "garage") {
       memo: memo || "問題なし",
     });
     closeAllSheets();
-    showToast("確認済みにしました");
+    showToast("確認OKにしました");
   };
 
   const markComponentNeedsService = (componentId, memo = "") => {
@@ -5205,8 +5296,8 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const legacyMaintenanceItemBody = (item) => {
     if (item.status === "needs_service") return "整備が必要として保存されています。整備したら記録してください。";
-    if (item.status === "pending_check") return "状態を確認してください。問題なければ確認済みにできます。";
-    if (item.status === "checked_ok") return item.note || "問題なしとして確認済みです。次回目安まで通知しません。";
+    if (item.status === "pending_check") return "状態を確認してください。問題なければOKにできます。";
+    if (item.status === "checked_ok") return item.note || "問題なしとして確認OKです。次回目安まで通知しません。";
     if (item.status === "snoozed") return item.note || "指定したタイミングまで通知しません。";
     return item.note || "整備記録に保存されています。";
   };
@@ -5222,7 +5313,7 @@ function setupPhone(phone, initialTarget = "garage") {
       `;
     }
     if (item.status === "needs_service") {
-      return `<div class="maintenance-actions"><button class="mini-action danger js-maintenance-complete" data-item-id="${item.id}" type="button">整備済みにする</button><button class="mini-action js-maintenance-snooze" data-item-id="${item.id}" type="button">あとで通知</button></div>`;
+      return `<div class="maintenance-actions"><button class="mini-action danger js-maintenance-complete" data-item-id="${item.id}" type="button">整備を記録</button><button class="mini-action js-maintenance-snooze" data-item-id="${item.id}" type="button">あとで通知</button></div>`;
     }
     return "";
   };
@@ -5293,26 +5384,24 @@ function setupPhone(phone, initialTarget = "garage") {
     ["other", "その他"],
   ];
   const maintenanceWorkTypes = ["清掃", "注油", "調整", "交換", "点検", "その他"];
-  const maintenanceGoodStatuses = ["checked_ok", "completed"];
+  const maintenanceGoodStatuses = [];
 
   const maintenanceStatusLabel = (status) => ({
     needs_service: "要整備",
-    pending_check: "要確認",
+    pending_check: "確認",
     snoozed: "延期中",
-    checked_ok: "確認済み",
-    completed: "整備済み",
+    checked_ok: "OK",
+    completed: "完了",
   }[status] || statusLabel(status));
 
   const maintenanceSummaryBuckets = () => ({
     needs_service: maintenanceItems.filter((item) => item.status === "needs_service").length,
     pending_check: maintenanceItems.filter((item) => item.status === "pending_check").length,
     snoozed: maintenanceItems.filter((item) => item.status === "snoozed").length,
-    good: maintenanceItems.filter((item) => maintenanceGoodStatuses.includes(item.status)).length,
   });
 
   const maintenanceStatusMatchesFilter = (item, filter) => {
-    if (!filter || filter === "all") return true;
-    if (filter === "good") return maintenanceGoodStatuses.includes(item.status);
+    if (!filter || filter === "all") return MAINTENANCE_STATUS_ORDER.includes(item.status);
     return item.status === filter;
   };
 
@@ -5373,7 +5462,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (item.status === "needs_service") return "整備が必要な状態として保存されています。記録を残すと次の目安に進みます。";
     if (item.status === "pending_check") return "";
     if (item.status === "snoozed") return "指定したタイミングまで確認項目を控えめに表示しています。";
-    if (item.status === "checked_ok") return "状態確認済みです。次の確認距離まで通知を控えます。";
+    if (item.status === "checked_ok") return "状態確認OKです。次の確認距離まで通知を控えます。";
     return "整備記録として保存されています。";
   };
 
@@ -5636,7 +5725,6 @@ function setupPhone(phone, initialTarget = "garage") {
             <h3>${escapeHtml(item.title)}</h3>
             <p>${escapeHtml(bike?.name || "BIKE")}</p>
           </div>
-          <strong class="maintenance-status-pill ${meta.className}">${maintenanceStatusLabel(item.status)}</strong>
         </div>
         ${maintenanceActionsHtml(item)}
         <div class="maintenance-metrics">
@@ -5650,6 +5738,16 @@ function setupPhone(phone, initialTarget = "garage") {
     `;
   };
 
+  const maintenanceClearCardHtml = () => `
+    <article class="maintenance-clear-card">
+      <div class="maintenance-clear-icon"><i data-lucide="check"></i></div>
+      <div>
+        <h3>要整備なし</h3>
+        <p>緊急性の高い整備項目はありません。</p>
+      </div>
+    </article>
+  `;
+
   const renderMaintenanceSummary = (screen) => {
     const summary = maintenanceSummaryBuckets();
     let panel = screen.querySelector(".maintenance-summary-card");
@@ -5659,9 +5757,8 @@ function setupPhone(phone, initialTarget = "garage") {
     }
     panel.innerHTML = [
       ["needs_service", "要整備", summary.needs_service, "circle-alert"],
-      ["pending_check", "要確認", summary.pending_check, "eye"],
+      ["pending_check", "確認", summary.pending_check, "eye"],
       ["snoozed", "延期中", summary.snoozed, "calendar-clock"],
-      ["good", "良好", summary.good, "check-check"],
     ].map(([key, label, count, icon]) => `<article class="${key} ${key === maintenanceStatusFilter ? "active" : ""} ${count ? "" : "quiet"}" data-maintenance-jump="${key}" role="button" tabindex="0" aria-label="${label} ${count}件で絞り込み"><i data-lucide="${icon}"></i><span>${label}</span><strong>${count}</strong></article>`).join("");
   };
 
@@ -5671,9 +5768,13 @@ function setupPhone(phone, initialTarget = "garage") {
       screen.querySelector(".maintenance-empty")?.insertAdjacentHTML("beforebegin", `<div class="maintenance-bike-tabs"></div>`);
       bar = screen.querySelector(".maintenance-bike-tabs");
     }
-    const options = [["all", "全体"], ...orderedBikeEntries().map(([key, bike]) => [key, bike.name])];
     if (!bikes[maintenanceBikeFilter]) maintenanceBikeFilter = "all";
-    bar.innerHTML = options.map(([key, label]) => `<button class="${key === maintenanceBikeFilter ? "active" : ""}" data-maintenance-bike="${escapeHtml(key)}" type="button">${escapeHtml(label)}</button>`).join("");
+    bar.innerHTML = renderBikeFilterTabs({
+      activeKey: maintenanceBikeFilter,
+      allAttribute: "data-maintenance-bike",
+      bikeAttribute: "data-maintenance-bike",
+    });
+    scheduleBikeFilterLayout();
   };
 
   const renderMaintenance = () => {
@@ -5685,6 +5786,9 @@ function setupPhone(phone, initialTarget = "garage") {
     ensureMaintenanceBikeFilter(screen);
     screen.querySelectorAll(".maintenance-block").forEach((block) => block.remove());
     screen.querySelector(".maintenance-focus-card")?.remove();
+    if (maintenanceStatusFilter !== "all" && !MAINTENANCE_STATUS_ORDER.includes(maintenanceStatusFilter)) {
+      maintenanceStatusFilter = "all";
+    }
     const empty = screen.querySelector(".maintenance-empty");
     const visibleItems = maintenanceItems.filter((item) => maintenanceStatusMatchesFilter(item, maintenanceStatusFilter) && (maintenanceBikeFilter === "all" || item.bikeId === maintenanceBikeFilter));
     MAINTENANCE_STATUS_ORDER.forEach((status) => {
@@ -5694,22 +5798,22 @@ function setupPhone(phone, initialTarget = "garage") {
       const isCollapsed = collapsedMaintenanceBlocks.has(status);
       const blockId = `maintenance-block-items-${status}`;
       empty?.insertAdjacentHTML("beforebegin", `
-        <section class="maintenance-block ${meta.className} ${isCollapsed ? "is-collapsed" : ""}" data-maintenance-status="${status}">
+        <section class="maintenance-block ${meta.className} ${!items.length && status === "needs_service" ? "is-clear" : ""} ${isCollapsed ? "is-collapsed" : ""}" data-maintenance-status="${status}">
           <h2>
             <button class="maintenance-block-toggle" type="button" data-maintenance-collapse="${status}" aria-expanded="${isCollapsed ? "false" : "true"}" aria-controls="${blockId}">
               <i data-lucide="${meta.icon}"></i>
-              <span class="maintenance-block-title">${maintenanceStatusLabel(status)}</span>
-              <span class="maintenance-block-count">${items.length}</span>
+              <span class="maintenance-block-title">${status === "pending_check" ? "確認する" : maintenanceStatusLabel(status)}</span>
+              <span class="maintenance-block-count">${items.length}件</span>
               <i class="maintenance-block-chevron" data-lucide="chevron-up"></i>
             </button>
           </h2>
           <div class="maintenance-block-items" id="${blockId}">
-            ${isCollapsed ? "" : items.map(renderMaintenanceItem).join("")}
+            ${isCollapsed ? "" : (items.length ? items.map(renderMaintenanceItem).join("") : (status === "needs_service" ? maintenanceClearCardHtml() : ""))}
           </div>
         </section>
       `);
     });
-    if (empty) empty.hidden = visibleItems.length > 0;
+    if (empty) empty.hidden = visibleItems.length > 0 || Boolean(screen.querySelector(".maintenance-clear-card"));
     saveMaintenanceState();
     window.lucide?.createIcons();
   };
@@ -5852,7 +5956,7 @@ function setupPhone(phone, initialTarget = "garage") {
       integration: ["Strava連携", `<div class="simple-copy"><h3>未連携</h3><p>Stravaとはまだ連携していません。</p></div>`],
       help: ["ヘルプ", `<div class="simple-copy"><p>ホームでバイク状態を確認</p><p>ライド履歴で走行記録を管理</p><p>整備で交換・点検を記録</p><p>維持費で費用を確認</p></div>`],
       costInfo: ["維持費について", `<div class="simple-copy"><p>1kmあたりの維持費は、表示対象の年間維持費を、そのバイクの総走行距離で割って計算します。全体表示では、対象バイクの費用合計を総走行距離合計で割ります。</p><p>現在の集計にはパーツ代、工賃、消耗品、工具、アクセサリーなどの維持費を含めます。購入価格は含めません。</p><p>将来の設定で「購入価格を含める / 含めない」を切り替えられるよう、購入価格は維持費とは別の扱いにしています。</p></div>`],
-      maintenanceHelp: ["整備ステータス", `<div class="simple-copy maintenance-help-list"><p><strong class="maintenance-help-pill needs-service">要整備</strong><span>作業が必要そうな項目です。整備記録で次の目安に進みます。</span></p><p><strong class="maintenance-help-pill pending-check">要確認</strong><span>まず状態を見る項目です。問題なければ確認OKで大丈夫です。</span></p><p><strong class="maintenance-help-pill snoozed">延期中</strong><span>指定した距離や日付まで、確認項目を控えめにします。</span></p><p><strong class="maintenance-help-pill checked-ok">確認済み</strong><span>状態確認だけを記録した項目です。交換を迫るものではありません。</span></p></div>`],
+      maintenanceHelp: ["整備ステータス", `<div class="simple-copy maintenance-help-list"><p><strong class="maintenance-help-pill needs-service">要整備</strong><span>作業が必要そうな項目です。整備記録で次の目安に進みます。</span></p><p><strong class="maintenance-help-pill pending-check">確認</strong><span>まず状態を見る項目です。問題なければ確認OKで大丈夫です。</span></p><p><strong class="maintenance-help-pill snoozed">延期中</strong><span>指定した距離や日付まで、確認項目を控えめにします。</span></p></div>`],
     };
     const data = sheets[type];
     if (data) openDynamicSheet(type, data[0], data[1], "simple-info-sheet");
@@ -6193,6 +6297,19 @@ function setupPhone(phone, initialTarget = "garage") {
   }));
 
   phone.addEventListener("click", (event) => {
+    const bikeFilterMore = event.target.closest(".bike-filter-more");
+    if (bikeFilterMore) {
+      const overflow = bikeFilterMore.closest(".bike-filter-overflow");
+      const shouldOpen = !overflow?.classList.contains("is-open");
+      phone.querySelectorAll(".bike-filter-overflow.is-open").forEach((item) => item.classList.remove("is-open"));
+      if (shouldOpen) overflow?.classList.add("is-open");
+      return;
+    }
+    if (event.target.closest(".bike-filter-menu [data-cost-filter], .bike-filter-menu [data-maintenance-bike]")) {
+      phone.querySelectorAll(".bike-filter-overflow.is-open").forEach((item) => item.classList.remove("is-open"));
+    } else if (!event.target.closest(".bike-filter-overflow")) {
+      phone.querySelectorAll(".bike-filter-overflow.is-open").forEach((item) => item.classList.remove("is-open"));
+    }
     const rideSearch = event.target.closest(".ride-search");
     if (rideSearch) {
       rideSearch.querySelector(".js-ride-search")?.focus({ preventScroll: true });
@@ -6911,6 +7028,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (themeMode === "system") applyTheme("system");
   });
   window.addEventListener("resize", () => requestAnimationFrame(updateFilterChipRows));
+  window.addEventListener("resize", scheduleBikeFilterLayout);
   loadAppData();
   saveAppData();
   applyTheme(themeMode);

@@ -127,17 +127,11 @@ button { color: inherit; }
   --success: #6e9f77;
   --orange: #b87918;
   --navBackground: rgba(255, 255, 255, 0.92);
-  --cardShadow: 0 10px 26px rgba(45, 38, 26, .07);
-  --screenTexture:
-    radial-gradient(circle at 82% 6%, rgba(111, 159, 209, 0.11), transparent 32%),
-    linear-gradient(rgba(140, 126, 104, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(140, 126, 104, 0.025) 1px, transparent 1px),
-    var(--background);
-  --panelGradient:
-    linear-gradient(120deg, rgba(255,255,255,0.72), transparent 36%),
-    var(--surface);
+  --cardShadow: none;
+  --screenTexture: var(--background);
+  --panelGradient: var(--surface);
   --cardGradient: var(--surface);
-  --alertSurface: linear-gradient(135deg, #fff9e8, #fffdf8);
+  --alertSurface: #fffdf8;
   --alertText: #7d6d57;
   --photoFilter: saturate(.98) contrast(1.04) brightness(1.01);
   --photoOverlay: linear-gradient(180deg, rgba(2, 7, 12, 0) 0%, rgba(2, 7, 12, 0) 38%, rgba(2, 7, 12, .44) 72%, rgba(2, 7, 12, .86) 100%);
@@ -161,8 +155,18 @@ button { color: inherit; }
   --costAccent: #2f7ec4;
   --costTabText: #5f6c77;
   --costTabActiveText: #1f75bd;
+  --bg: var(--background);
+  --panel: var(--surface);
+  --panel-2: var(--surfaceElevated);
+  --line: var(--border);
+  --text: var(--textPrimary);
+  --muted: var(--textSecondary);
+  --blue: var(--accent);
+  --green: var(--success);
+  --amber: var(--warning);
+  --red: var(--danger);
   background: var(--screenTexture);
-  box-shadow: 0 28px 90px rgba(9, 22, 34, 0.24);
+  box-shadow: none;
 }
 
 .phone.theme-calm-white {
@@ -206,6 +210,10 @@ button { color: inherit; }
 .screen[data-screen="entry"] .detail-header {
   min-height: 48px;
   margin-bottom: 10px;
+}
+
+.screen[data-screen="rides"] {
+  padding-bottom: calc(154px + env(safe-area-inset-bottom));
 }
 
 .app-header,
@@ -316,26 +324,7 @@ button { color: inherit; }
   gap: 8px;
 }
 .screen[data-screen="rides"] .header-actions {
-  gap: 0;
-  transform: translateY(7px);
-}
-.screen[data-screen="rides"] .header-actions .icon-button {
-  width: 30px;
-  height: 30px;
-  flex-basis: 30px;
-  border-radius: 9px;
-}
-.screen[data-screen="rides"] .header-actions .icon-button svg {
-  width: 18px;
-  height: 18px;
-}
-.screen[data-screen="rides"] .header-actions .nav-target {
-  position: relative;
-  left: 7px;
-}
-.screen[data-screen="rides"] .header-actions .js-ride-sort-trigger {
-  position: relative;
-  left: 3.5px;
+  gap: 8px;
 }
 
 .icon-button svg,
@@ -2295,16 +2284,20 @@ button.overview-card {
   gap: 8px;
 }
 .overview-maintenance-summary-grid article {
+  --summary-status-color: var(--text);
+  --summary-status-border: rgba(255,255,255,.08);
   min-width: 0;
   padding: 11px 8px;
-  border: 1px solid rgba(255,255,255,.08);
+  border: 1px solid var(--summary-status-border);
   border-radius: 10px;
-  background: rgba(255,255,255,.035);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--summary-status-color) 8%, transparent), transparent 72%),
+    rgba(255,255,255,.035);
 }
 .overview-maintenance-summary-grid span {
   display: block;
   overflow: hidden;
-  color: var(--muted);
+  color: color-mix(in srgb, var(--summary-status-color) 72%, var(--muted));
   font-size: 10px;
   font-weight: 900;
   text-overflow: ellipsis;
@@ -2313,14 +2306,26 @@ button.overview-card {
 .overview-maintenance-summary-grid strong {
   display: block;
   margin-top: 4px;
-  color: var(--text);
+  color: var(--summary-status-color);
   font-size: 20px;
   line-height: 1;
 }
-.overview-maintenance-summary-grid .good { border-color: rgba(78,209,92,.24); }
-.overview-maintenance-summary-grid .needs-check { border-color: rgba(22,135,255,.28); }
-.overview-maintenance-summary-grid .replacement { border-color: rgba(255,196,0,.32); }
-.overview-maintenance-summary-grid .needs-service { border-color: rgba(255,59,59,.34); }
+.overview-maintenance-summary-grid .good {
+  --summary-status-color: var(--green);
+  --summary-status-border: rgba(78,209,92,.24);
+}
+.overview-maintenance-summary-grid .needs-check {
+  --summary-status-color: var(--blue);
+  --summary-status-border: rgba(22,135,255,.28);
+}
+.overview-maintenance-summary-grid .replacement {
+  --summary-status-color: var(--orange);
+  --summary-status-border: rgba(255,140,26,.32);
+}
+.overview-maintenance-summary-grid .needs-service {
+  --summary-status-color: var(--red);
+  --summary-status-border: rgba(255,59,59,.34);
+}
 .overview-card-actions {
   display: flex;
   justify-content: flex-end;
@@ -3842,9 +3847,9 @@ input[readonly] {
 .cost-category-tabs {
   display: flex;
   gap: 10px;
-  overflow-x: auto;
+  overflow: visible;
   margin-bottom: 14px;
-  padding-bottom: 2px;
+  padding-bottom: 8px;
   scrollbar-width: none;
 }
 .cost-bike-tabs.secondary {
@@ -3865,6 +3870,72 @@ input[readonly] {
   color: var(--costMuted);
   font-weight: 800;
   white-space: nowrap;
+}
+.bike-filter-overflow {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.bike-filter-overflow[hidden] {
+  display: none;
+}
+.cost-bike-tabs .bike-filter-more,
+.maintenance-bike-tabs .bike-filter-more {
+  min-width: 50px;
+  border-color: color-mix(in srgb, var(--amber) 60%, rgba(255,255,255,.18));
+  background: color-mix(in srgb, var(--amber) 8%, transparent);
+  color: var(--chipStrong);
+}
+.bike-filter-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 12;
+  display: grid;
+  gap: 4px;
+  min-width: 156px;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 12px;
+  background: rgba(17, 24, 32, .96);
+  box-shadow: 0 18px 38px rgba(0,0,0,.38);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity .16s ease, transform .16s ease;
+}
+.bike-filter-overflow:focus-within .bike-filter-menu,
+.bike-filter-overflow.is-open .bike-filter-menu {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.bike-filter-menu::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: 18px;
+  width: 12px;
+  height: 12px;
+  border-left: 1px solid rgba(255,255,255,.08);
+  border-top: 1px solid rgba(255,255,255,.08);
+  background: inherit;
+  transform: rotate(45deg);
+}
+.cost-bike-tabs .bike-filter-menu button,
+.maintenance-bike-tabs .bike-filter-menu button {
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--chipStrong);
+}
+.cost-bike-tabs .bike-filter-menu button.active,
+.maintenance-bike-tabs .bike-filter-menu button.active {
+  background: color-mix(in srgb, var(--blue) 18%, transparent);
+  color: var(--chipStrong);
 }
 .cost-bike-tabs.secondary button {
   min-width: 76px;
@@ -4371,43 +4442,63 @@ input[readonly] {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0 0 12px;
   color: var(--block-color);
 }
 .maintenance-block h2 a { margin-left: auto; color: var(--blue); font-size: 13px; }
 .maintenance-block-toggle {
   width: 100%;
-  min-height: 36px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  min-height: 32px;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   border: 0;
+  padding: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   font-weight: 900;
   text-align: left;
 }
+.maintenance-block-toggle::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 3px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--block-color);
+  box-shadow: none;
+}
 .maintenance-block-toggle i:first-child {
+  flex: 0 0 auto;
   width: 20px;
   height: 20px;
+  color: var(--block-color);
 }
 .maintenance-block-title {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
+  color: var(--text);
+  font-size: 16px;
+  letter-spacing: 0;
+  line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .maintenance-block-count {
-  min-width: 22px;
-  height: 22px;
-  display: inline-grid;
+  flex: 0 0 auto;
+  display: grid;
+  min-width: 36px;
+  height: 24px;
+  padding: 0 8px;
   place-items: center;
-  border-radius: 50%;
-  background: rgba(255,255,255,.08);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--block-color) 14%, transparent);
   font-size: 13px;
 }
 .maintenance-block-chevron {
+  flex: 0 0 auto;
   width: 18px;
   height: 18px;
   color: color-mix(in srgb, var(--block-color) 78%, white);
@@ -4424,15 +4515,16 @@ input[readonly] {
 }
 .maintenance-block-items {
   display: grid;
-  gap: 0;
+  gap: 8px;
 }
 .maintenance-block.urgent { --block-color: var(--red); }
 .maintenance-block.warn { --block-color: var(--amber); }
 .maintenance-block.schedule { --block-color: var(--blue); }
 .maintenance-block.done { --block-color: var(--green); }
 .maintenance-block.needs-service { --block-color: var(--red); }
-.maintenance-block.pending-check { --block-color: var(--amber); }
-.maintenance-block.snoozed { --block-color: #88929c; }
+.maintenance-block.pending-check { --block-color: var(--blue); }
+.maintenance-block.snoozed { --block-color: var(--green); }
+.maintenance-block.needs-service.is-clear { --block-color: var(--green); }
 .maintenance-block.checked-ok { --block-color: var(--green); }
 .maintenance-block.completed { --block-color: #8aa09a; }
 .maintenance-item {
@@ -4505,15 +4597,13 @@ input[readonly] {
   padding: 7px 8px;
   border: 1px solid rgba(255,255,255,.08);
   border-radius: 10px;
-  background:
-    linear-gradient(140deg, rgba(255,255,255,.045), transparent 46%),
-    rgba(4, 13, 20, .7);
+  background: rgba(4, 13, 20, .7);
   cursor: pointer;
 }
 .maintenance-summary-card article:focus-visible,
 .maintenance-summary-card article.active {
   border-color: color-mix(in srgb, var(--blue) 58%, rgba(255,255,255,.18));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 20%, transparent);
+  box-shadow: none;
 }
 .maintenance-summary-card i {
   width: 15px;
@@ -4533,7 +4623,11 @@ input[readonly] {
   font-size: 18px;
   line-height: 1;
 }
-.maintenance-summary-card .needs_service i { color: #ff7a7a; }
+.maintenance-summary-card .needs_service i,
+.maintenance-summary-card .needs_service span,
+.maintenance-summary-card .needs_service strong {
+  color: #ff7a7a;
+}
 .maintenance-summary-card .pending_check i { color: var(--amber); }
 .maintenance-summary-card .snoozed i { color: var(--amber); }
 .maintenance-summary-card .good i { color: var(--green); }
@@ -4544,9 +4638,9 @@ input[readonly] {
 .maintenance-bike-tabs {
   display: flex;
   gap: 8px;
-  overflow-x: auto;
+  overflow: visible;
   margin: 0 0 10px;
-  padding-bottom: 2px;
+  padding-bottom: 8px;
   scrollbar-width: none;
 }
 .maintenance-bike-tabs::-webkit-scrollbar { display: none; }
@@ -4564,13 +4658,9 @@ input[readonly] {
 }
 .maintenance-bike-tabs button.active {
   border-color: color-mix(in srgb, var(--blue) 78%, rgba(255,255,255,.24));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--blue) 84%, #ffffff), color-mix(in srgb, var(--blue) 70%, #0f5fa8)),
-    var(--blue);
+  background: var(--blue);
   color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.32),
-    0 7px 16px color-mix(in srgb, var(--blue) 28%, transparent);
+  box-shadow: none;
 }
 .maintenance-focus-card {
   display: grid;
@@ -4581,9 +4671,7 @@ input[readonly] {
   padding: 11px 12px;
   border: 1px solid color-mix(in srgb, var(--blue) 34%, rgba(255,255,255,.08));
   border-radius: 10px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--blue) 14%, transparent), transparent 56%),
-    rgba(5, 14, 22, .72);
+  background: rgba(5, 14, 22, .72);
 }
 .maintenance-focus-card i {
   width: 18px;
@@ -4600,55 +4688,72 @@ input[readonly] {
 .maintenance-card.maintenance-item {
   display: block;
   min-height: 0;
-  padding: 13px;
-  border-color: rgba(255,255,255,.1);
+  padding: 8px 12px;
+  border-color: rgba(255,255,255,.12);
+  border-radius: 12px;
   color: var(--text);
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--block-color) 16%, transparent), transparent 42%),
-    rgba(5, 14, 22, .86);
+  background: rgba(5, 14, 22, .86);
+  box-shadow: none;
 }
 .maintenance-card-top {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
 }
 .maintenance-card-icon {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--block-color) 48%, transparent);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--block-color) 12%, transparent);
   color: var(--block-color);
+}
+.maintenance-card-icon svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.4;
 }
 .maintenance-card-title {
   min-width: 0;
 }
 .maintenance-card-title span {
-  display: block;
-  color: var(--block-color);
-  font-size: 11px;
-  font-weight: 900;
+  display: none;
 }
 .maintenance-card-title h3 {
-  margin-top: 2px;
+  margin-top: 0;
+  font-size: 14px;
 }
 .maintenance-card-title p {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
 }
 .maintenance-status-pill {
-  max-width: 82px;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--block-color) 42%, transparent);
-  border-radius: 999px;
+  max-width: 76px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   color: var(--block-color);
-  font-size: 11px;
+  font-size: 16px;
   text-align: center;
   white-space: nowrap;
+}
+.maintenance-status-pill::after {
+  content: "件";
+  margin-left: 1px;
+  font-size: 12px;
+  font-weight: 900;
+}
+.maintenance-card-top::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-right: 2px solid color-mix(in srgb, var(--muted) 72%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--muted) 72%, transparent);
+  transform: rotate(-45deg);
 }
 .maintenance-metrics {
   display: grid;
@@ -4688,11 +4793,7 @@ input[readonly] {
   line-height: 1.45;
 }
 .maintenance-card .maintenance-actions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-inline: 0;
-  padding: 2px 0 1px;
+  display: none;
 }
 .maintenance-card .maintenance-actions::-webkit-scrollbar { display: none; }
 .maintenance-card .mini-action {
@@ -4701,6 +4802,47 @@ input[readonly] {
   padding-inline: 12px;
   border-radius: 10px;
   font-size: 13px;
+}
+.maintenance-clear-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--green) 24%, var(--border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surfaceElevated) 92%, var(--background));
+  box-shadow: none;
+}
+.maintenance-clear-icon {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+}
+.maintenance-clear-icon svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 3.4;
+}
+.maintenance-clear-card h3,
+.maintenance-clear-card p {
+  margin: 0;
+}
+.maintenance-clear-card h3 {
+  color: color-mix(in srgb, var(--green) 78%, var(--text));
+  font-size: 15px;
+  font-weight: 950;
+}
+.maintenance-clear-card p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
 }
 
 .active-bike-card {
@@ -5040,7 +5182,7 @@ input[readonly] {
 
 .maintenance-block.needs-service,
 .maintenance-block.urgent {
-  --block-color: var(--orange);
+  --block-color: var(--red);
 }
 .maintenance-summary-card {
   gap: 6px;
@@ -5056,9 +5198,7 @@ input[readonly] {
 }
 .maintenance-card.maintenance-item {
   padding: 12px;
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--block-color) 11%, transparent), transparent 42%),
-    rgba(5, 14, 22, .86);
+  background: rgba(5, 14, 22, .86);
 }
 .maintenance-status-pill {
   max-width: 76px;
@@ -5070,6 +5210,30 @@ input[readonly] {
 }
 .maintenance-metrics article {
   padding: 7px 6px;
+}
+.maintenance-block.needs-service.is-clear {
+  --block-color: var(--green);
+}
+.maintenance-card.maintenance-item {
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+.maintenance-card.pending-check .maintenance-card-icon,
+.maintenance-block.pending-check .maintenance-card-icon {
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  color: var(--amber);
+}
+.maintenance-card.pending-check .maintenance-status-pill,
+.maintenance-block.pending-check .maintenance-status-pill {
+  color: var(--amber);
+}
+.maintenance-status-pill {
+  max-width: 76px;
+  font-size: 16px;
+}
+.maintenance-metrics,
+.maintenance-reason {
+  display: none;
 }
 .maintenance-reason {
   color: #9eabb6;
@@ -5238,6 +5402,37 @@ input[readonly] {
 .phone .nav-button[data-target="costs"].active { color: var(--costTabActiveText); }
 .nav-button.active svg { fill: currentColor; }
 
+.ride-add-fab {
+  position: absolute;
+  right: 18px;
+  bottom: calc(var(--nav-h) + 18px);
+  z-index: 1050;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 999px;
+  background:
+    linear-gradient(135deg, #2563eb 0%, #0ea5e9 58%, #14b8a6 100%),
+    #2563eb;
+  color: #ffffff;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .36), 0 10px 28px rgba(37, 99, 235, .32);
+  font-size: 14px;
+  font-weight: 900;
+}
+.ride-add-fab svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.6;
+}
+.screen[data-screen="rides"].active ~ .ride-add-fab {
+  display: inline-flex;
+}
+
 .modal-backdrop {
   position: absolute;
   inset: 0;
@@ -5292,24 +5487,31 @@ input[readonly] {
 }
 .notification-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .notification-card {
   position: relative;
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 8px 18px;
+  grid-template-columns: 30px minmax(0, 1fr) 8px 16px;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 13px;
+  padding: 9px 11px;
   border: 1px solid var(--line);
-  border-radius: 13px;
+  border-radius: 12px;
   background: rgba(5, 14, 22, .92);
   color: var(--text);
   text-align: left;
 }
 .notification-card > i:first-child {
+  width: 24px;
+  height: 24px;
   color: var(--notice-color);
+}
+.notification-card > i:last-child,
+.notification-card > svg:last-child {
+  width: 16px;
+  height: 16px;
 }
 .notification-card h3,
 .notification-card p {
@@ -5319,19 +5521,22 @@ input[readonly] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: 14px;
 }
 .notification-card p {
-  margin-top: 4px;
+  margin-top: 2px;
+  overflow: hidden;
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .notification-card time {
   display: block;
-  margin-top: 5px;
+  margin-top: 3px;
   color: #7f8b96;
-  font-size: 11px;
+  font-size: 10px;
 }
 .notification-card.unread span {
   width: 7px;
@@ -6448,9 +6653,7 @@ input[readonly] {
 
 .phone.theme-calm-white .parts-alert-card {
   border-color: color-mix(in srgb, var(--danger) 36%, var(--border));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--danger) 10%, transparent), color-mix(in srgb, var(--orange) 7%, transparent)),
-    var(--surface);
+  background: var(--surface);
   color: var(--textPrimary);
   box-shadow: var(--cardShadow);
 }
@@ -6476,20 +6679,16 @@ input[readonly] {
 
 .phone.theme-calm-white .maintenance-bike-tabs button.active {
   border-color: color-mix(in srgb, var(--accent) 82%, var(--border));
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #ffffff), color-mix(in srgb, var(--accent) 76%, #2f6faa)),
-    var(--accent);
+  background: var(--accent);
   color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.42),
-    0 7px 16px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: none;
 }
 
 .phone.theme-calm-white .condition.active {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   color: var(--accent);
-  box-shadow: inset -28px 0 0 color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: none;
 }
 
 .phone.theme-light :where(
@@ -6651,9 +6850,7 @@ input[readonly] {
 
 .phone.theme-calm-white .maintenance-card.maintenance-item,
 .phone.theme-calm-white .maintenance-summary-card article {
-  background:
-    linear-gradient(120deg, color-mix(in srgb, var(--block-color, var(--accent)) 8%, transparent), transparent 44%),
-    var(--surface);
+  background: var(--surface);
 }
 
 .phone.theme-calm-white .maintenance-metrics {
@@ -6675,9 +6872,7 @@ input[readonly] {
 
 .phone.theme-calm-white .maintenance-focus-card {
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
-    color-mix(in srgb, var(--surface) 92%, #ffffff);
+  background: color-mix(in srgb, var(--surface) 92%, #ffffff);
 }
 
 .phone.theme-calm-white .maintenance-focus-card p {
@@ -6708,7 +6903,7 @@ input[readonly] {
   border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
   background: rgba(255, 255, 255, .96);
   color: var(--textPrimary);
-  box-shadow: 0 16px 38px rgba(45, 38, 26, .14);
+  box-shadow: none;
 }
 
 .phone.theme-calm-white .screen[data-screen="detail"] .detail-header {
