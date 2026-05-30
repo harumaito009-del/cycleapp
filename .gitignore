@@ -34,3 +34,4 @@ android/app/src/main/res/xml/config.xml
 *.apk
 *.aab
 *.aar
+.aider*
