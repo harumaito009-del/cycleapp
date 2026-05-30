@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=123" />
+    <link rel="stylesheet" href="./styles.css?v=125" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
@@ -325,30 +325,51 @@
           <nav class="cost-section-tabs" aria-label="維持費表示">
             <button class="active" type="button" data-cost-section="overview">概要</button>
             <button type="button" data-cost-section="records">費用記録</button>
-            <button type="button" data-cost-section="analysis">分析</button>
           </nav>
 
           <section class="cost-pane active" data-cost-pane="overview">
             <section class="cost-hero-card">
-              <div>
-                <span>今年の合計</span>
+              <div class="cost-hero-main">
+                <div class="cost-hero-title">
+                  <span class="cost-hero-icon"><i data-lucide="bike"></i></span>
+                  <span>今年の維持費</span>
+                </div>
                 <strong>¥46,820</strong>
-                <p>月間平均 ¥3,902</p>
+                <div class="cost-hero-metrics" aria-label="維持費サマリー">
+                  <article>
+                    <i data-lucide="bar-chart-3"></i>
+                    <span>月平均</span>
+                    <b>¥3,902</b>
+                  </article>
+                  <article>
+                    <i data-lucide="gauge"></i>
+                    <b>¥8.92/km</b>
+                  </article>
+                  <article>
+                    <i data-lucide="calendar-days"></i>
+                    <span>今月</span>
+                    <b>¥33,120</b>
+                  </article>
+                </div>
               </div>
-              <div class="cost-sparkline" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
-            </section>
-            <section class="cost-summary">
-              <article><span>年間維持費</span><strong>¥46,820</strong></article>
-              <article><span>1 kmあたり</span><strong>¥8.92 / km</strong></article>
+              <div class="cost-hero-chart">
+                <span>月別コスト推移</span>
+                <div class="cost-sparkline" aria-hidden="true"><span class="cost-sparkline-bar" style="--h:18%"><b>¥2,100</b></span><span class="cost-sparkline-bar" style="--h:8%"><b>¥0</b></span><span class="cost-sparkline-bar" style="--h:25%"><b>¥8,400</b></span><span class="cost-sparkline-bar" style="--h:18%"><b>¥3,200</b></span><span class="cost-sparkline-bar is-current" style="--h:100%"><b>¥33,120</b></span></div>
+                <div class="cost-sparkline-labels" aria-hidden="true"><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span></div>
+              </div>
             </section>
             <section class="cost-next-card">
               <div><i data-lucide="flame"></i><span>次にかかりそうな費用</span><strong>チェーン交換</strong><p>目安：あと 350 km</p></div>
               <b>¥6,000〜</b>
               <i data-lucide="chevron-right"></i>
             </section>
-            <section class="cost-records">
-              <div class="section-head compact"><h2>最近の記録</h2><button class="text-action" type="button" data-cost-section="records">すべて見る</button></div>
-              <div class="cost-record-list"></div>
+            <section class="cost-bike-breakdown">
+              <div class="section-head compact"><h2>バイク別コスト</h2></div>
+              <div class="cost-bike-breakdown-list"></div>
+            </section>
+            <section class="cost-category-breakdown">
+              <div class="section-head compact"><h2>内訳</h2></div>
+              <div class="cost-category-breakdown-list"></div>
             </section>
           </section>
 
@@ -361,15 +382,6 @@
             <div class="cost-record-group-list"></div>
           </section>
 
-          <section class="cost-pane" data-cost-pane="analysis">
-            <div class="cost-analysis-menu">
-              <div class="section-head compact">
-                <div><h2>分析メニュー</h2><p>見たい項目を選んで詳細を確認できます</p></div>
-              </div>
-              <div class="cost-analysis-grid"></div>
-            </div>
-            <div class="cost-analysis-detail" hidden></div>
-          </section>
         </section>
 
         <button class="ride-add-fab nav-target" data-target="entry" type="button" aria-label="ライドを追加">

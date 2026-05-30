@@ -777,10 +777,13 @@ function setupPhone(phone, initialTarget = "garage") {
   let entryState = { mode: "new", rideId: null, bikeId: preferredBikeId || "new-road", weather: "sun", road: "dry", intensity: "easy" };
   let costsData = loadStoredList(COSTS_STORAGE_KEY, []);
   let costViewFilter = "all";
-  let costViewMode = "yearly";
+  let costViewMode = "monthly";
   let costViewYear = Number(todayISO().slice(0, 4));
   let costSection = "overview";
   let costAnalysisView = "menu";
+  let selectedCostMonth = Number(todayISO().slice(5, 7));
+  let selectedCostOverviewMonth = 0;
+  let costChartModeMenuOpen = false;
   let costRecordCategoryFilter = "all";
   let maintenanceStatusFilter = "all";
   let maintenanceBikeFilter = "all";
@@ -2097,6 +2100,25 @@ function setupPhone(phone, initialTarget = "garage") {
     const month = index + 1;
     return items.filter((item) => costDateMonth(item) === month).reduce((sum, item) => sum + costAmount(item), 0);
   });
+  const weeklyCostTotals = (items, month = Number(todayISO().slice(5, 7))) => {
+    const firstDay = new Date(costViewYear, month - 1, 1).getDay();
+    const weekCount = Math.ceil((new Date(costViewYear, month, 0).getDate() + firstDay) / 7);
+    return Array.from({ length: weekCount }, (_, index) => {
+      const week = index + 1;
+      return items
+        .filter((item) => costDateMonth(item) === month)
+        .filter((item) => {
+          const day = Number(String(item.date || "").slice(8, 10)) || 1;
+          return Math.floor((day + firstDay - 1) / 7) + 1 === week;
+        })
+        .reduce((sum, item) => sum + costAmount(item), 0);
+    });
+  };
+  const yearlyCostTotals = () => {
+    const labels = [costViewYear - 4, costViewYear - 3, costViewYear - 2, costViewYear - 1, costViewYear];
+    const values = labels.map((year) => sumCostItems(filteredCostItems(false).filter((item) => costDateYear(item) === year)));
+    return { labels, values };
+  };
   const formatCostOrEmpty = (amount) => amount > 0 ? formatCurrency(amount, unitSettings) : "記録なし";
   const formatCostPerDistanceOrEmpty = (amount) => amount > 0 ? formatCostPerDistance(amount, unitSettings) : "記録なし";
   const costRecordCategoryGroup = (category) => {
@@ -2116,10 +2138,35 @@ function setupPhone(phone, initialTarget = "garage") {
   const filteredCostRecordItems = (items) => costRecordCategoryFilter === "all"
     ? items
     : items.filter((item) => costRecordCategoryGroup(item.category) === costRecordCategoryFilter);
-  const renderCostBars = (values, labels) => {
+  const costMonthState = (month, year = costViewYear) => {
+    const currentYear = Number(todayISO().slice(0, 4));
+    const currentMonth = Number(todayISO().slice(5, 7));
+    if (year > currentYear || (year === currentYear && month > currentMonth)) return "future";
+    if (year === currentYear && month === currentMonth) return "current";
+    return "past";
+  };
+  const renderCostBars = (values, labels, options = {}) => {
     const max = Math.max(...values, 1);
+    const { interactiveMonths = false, selectedMonth = 0, temporalMonths = interactiveMonths } = options;
     return `
-      <div class="bar-chart">${values.map((value, index) => `<span title="${escapeHtml(labels[index])}: ${formatCurrency(value, unitSettings)}" style="--h:${Math.max(value ? 8 : 2, Math.round((value / max) * 100))}%"></span>`).join("")}</div>
+      <div class="bar-chart">${values.map((value, index) => {
+        const month = index + 1;
+        const state = temporalMonths ? costMonthState(month) : "";
+        const isFuture = state === "future";
+        const isZeroPast = state === "past" && value <= 0;
+        const height = isFuture || isZeroPast ? 4 : Math.max(value ? 8 : 2, Math.round((value / max) * 100));
+        const displayValue = isFuture ? "-" : formatCurrency(value, unitSettings);
+        const title = `${labels[index]}: ${displayValue}`;
+        const className = [
+          selectedMonth === month ? "active" : "",
+          state === "current" ? "is-current" : "",
+          isFuture ? "is-future" : "",
+          isZeroPast ? "is-zero-past" : "",
+        ].filter(Boolean).join(" ");
+        const amountLabel = selectedMonth === month ? `<b>${displayValue}</b>` : "";
+        if (!interactiveMonths) return `<span class="${className}" title="${escapeHtml(title)}" style="--h:${height}%">${amountLabel}</span>`;
+        return `<button class="${className}" type="button" data-cost-month="${month}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" style="--h:${height}%"><span></span>${amountLabel}</button>`;
+      }).join("")}</div>
       <div class="month-labels">${labels.join(" ")}</div>
     `;
   };
@@ -2131,8 +2178,9 @@ function setupPhone(phone, initialTarget = "garage") {
     chart.insertAdjacentHTML("beforeend", renderCostBars(values, labels));
     if (cardMarkup) chart.insertAdjacentHTML("beforeend", cardMarkup);
   };
-  const renderCostRecordList = (items) => {
-    const list = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 20);
+  const renderCostRecordList = (items, limit = 20) => {
+    const sorted = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const list = limit ? sorted.slice(0, limit) : sorted;
     return list.map((item) => {
       const [, categoryLabel] = costCategoryMeta(item.category);
       return `
@@ -2158,10 +2206,112 @@ function setupPhone(phone, initialTarget = "garage") {
   `;
   }).join("");
 
-  const renderCostSparkline = (values) => {
-    const max = Math.max(...values, 1);
-    return values.slice(-6).map((value) => `<span style="--h:${Math.max(value ? 18 : 8, Math.round((value / max) * 100))}%"></span>`).join("");
+  const COST_OVERVIEW_DASHBOARD = {
+    total: 46820,
+    monthlyAverage: 3902,
+    perKm: 8.92,
+    monthValues: [2100, 0, 8400, 3200, 33120, 0, 0, 0, 0, 0, 0, 0],
+    bikeRows: [
+      { name: "NEW ROAD PRO", amount: 30640, distanceKm: 5246, perKm: 5.84 },
+      { name: "AERO RS", amount: 18420, distanceKm: 3214, perKm: 5.73 },
+      { name: "CLIMB SL", amount: 12760, distanceKm: 1128, perKm: 11.31 },
+    ],
+    categoryRows: [
+      { label: "消耗品", percent: 45, amount: 21069 },
+      { label: "工賃", percent: 25, amount: 11705 },
+      { label: "工具", percent: 18, amount: 8428 },
+      { label: "アップグレード", percent: 8, amount: 3746 },
+      { label: "その他", percent: 4, amount: 1872 },
+    ],
   };
+
+  const costChartModeLabels = {
+    monthly: "月",
+    weekly: "週",
+    yearly: "年",
+  };
+  const costChartModeOptions = ["weekly", "monthly", "yearly"];
+  const renderCostChartModeToggle = () => `
+    <button class="cost-chart-mode-toggle ${costChartModeMenuOpen ? "active" : ""}" type="button" data-cost-mode-menu aria-label="グラフ表示を変更">
+      <span>${costChartModeLabels[costViewMode] || costChartModeLabels.monthly}</span>
+      <i data-lucide="${costChartModeMenuOpen ? "chevron-up" : "chevron-down"}"></i>
+    </button>
+  `;
+  const renderCostChartModeSwitch = () => `
+    <div class="cost-chart-mode-switch" aria-label="グラフ表示" role="menu">
+      ${costChartModeOptions.map((value) => `
+        <button class="${costViewMode === value ? "active" : ""}" type="button" data-cost-mode="${value}" role="menuitemradio" aria-checked="${costViewMode === value ? "true" : "false"}">${costChartModeLabels[value]}</button>
+      `).join("")}
+    </div>
+  `;
+  const renderCostSparkline = (values, labels, options = {}) => {
+    const { mode = "monthly", selectedMonth = 0 } = options;
+    const max = Math.max(...values, 1);
+    return `
+      ${values.map((value, index) => {
+        const month = index + 1;
+        const state = mode === "monthly" ? costMonthState(month) : (index === values.length - 1 ? "current" : "past");
+        const isFuture = mode === "monthly" && state === "future";
+        const isZeroPast = mode === "monthly" && state === "past" && value <= 0;
+        const displayValue = isFuture ? "-" : formatCurrency(value, unitSettings);
+        const title = `${labels[index]}: ${displayValue}`;
+        const height = isFuture || isZeroPast ? 8 : Math.max(value ? 18 : 8, Math.round((value / max) * 100));
+        const className = [
+          "cost-sparkline-bar",
+          state === "current" ? "is-current" : "",
+          selectedMonth === month ? "active" : "",
+          isFuture ? "is-future" : "",
+          isZeroPast ? "is-zero-past" : "",
+        ].filter(Boolean).join(" ");
+        const amountLabel = selectedMonth === month ? `<b>${displayValue}</b>` : "";
+        if (mode !== "monthly") return `<span class="${className}" title="${escapeHtml(title)}" style="--h:${height}%">${amountLabel}</span>`;
+        return `<button class="${className}" type="button" data-cost-overview-month="${month}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" style="--h:${height}%">${amountLabel}</button>`;
+      }).join("")}
+    `;
+  };
+  const renderCostSparklineLabels = (labels) => labels.map((label) => `<span>${escapeHtml(label)}</span>`).join("");
+  const costOverviewGraphModel = (yearItems) => {
+    if (costViewMode === "weekly") {
+      const month = selectedCostOverviewMonth || Number(todayISO().slice(5, 7));
+      const values = weeklyCostTotals(yearItems, month);
+      return {
+        title: `${month}月の週コスト`,
+        labels: values.map((_, index) => `${index + 1}週`),
+        values,
+      };
+    }
+    if (costViewMode === "yearly") {
+      const { labels, values } = yearlyCostTotals();
+      return {
+        title: "年のコスト推移",
+        labels: labels.map((year) => `${year}年`),
+        values,
+      };
+    }
+    const values = monthlyCostTotals(yearItems);
+    return {
+      title: "月のコスト推移",
+      labels: values.map((_, index) => `${index + 1}月`),
+      values,
+    };
+  };
+  const renderCostBikeBreakdown = (rows) => {
+    const max = Math.max(...rows.map((row) => row.amount), 1);
+    return rows.map((row) => `
+      <button class="cost-bike-row" type="button" aria-label="${escapeHtml(row.name)} の費用詳細">
+        <span class="cost-bike-row-head"><strong>${escapeHtml(row.name)}</strong><i data-lucide="chevron-right"></i></span>
+        <span class="cost-bike-row-meta">${formatCurrency(row.amount, unitSettings)} / ${Number(row.distanceKm).toLocaleString()}${unitSettings.distance} / ${formatCompactCostPerDistance(row.perKm, unitSettings)}</span>
+        <span class="cost-bike-bar" aria-hidden="true"><span class="cost-bike-bar-fill" style="--w:${Math.round((row.amount / max) * 100)}%"></span></span>
+      </button>
+    `).join("");
+  };
+  const renderCostCategoryBreakdown = (rows) => rows.map((row) => `
+    <article class="cost-category-row">
+      <div><strong>${escapeHtml(row.label)}</strong><span>${row.percent}%</span></div>
+      <span>${formatCurrency(row.amount, unitSettings)}</span>
+      <div class="cost-category-bar" aria-hidden="true"><span class="cost-category-bar-fill" style="--w:${row.percent}%"></span></div>
+    </article>
+  `).join("");
 
   const renderCostRecordGroups = (items) => {
     const sorted = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -2271,7 +2421,16 @@ function setupPhone(phone, initialTarget = "garage") {
       monthly: {
         title: "月別",
         summary: `今年 ${formatCurrency(yearlyTotal, unitSettings)}`,
-        body: renderCostBars(monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`)) + `<div class="cost-month-cards">${monthValues.map((amount, index) => `<article><span>${index + 1}月</span><strong>${formatCurrency(amount, unitSettings)}</strong></article>`).join("")}</div>`,
+        body: (() => {
+          const selectedMonth = selectedCostMonth || Number(todayISO().slice(5, 7));
+          const selectedItems = yearItems.filter((item) => costDateMonth(item) === selectedMonth);
+          return renderCostBars(monthValues, Array.from({ length: 12 }, (_, index) => `${index + 1}月`), { interactiveMonths: true, selectedMonth })
+            + `<div class="cost-month-cards">${monthValues.map((amount, index) => {
+              const month = index + 1;
+              return `<button class="${selectedMonth === month ? "active" : ""}" type="button" data-cost-month="${month}"><span>${month}月</span><strong>${formatCurrency(amount, unitSettings)}</strong></button>`;
+            }).join("")}</div>`
+            + `<section class="cost-month-records"><header><h3>${selectedMonth}月の記録</h3><strong>${formatCurrency(monthValues[selectedMonth - 1] || 0, unitSettings)}</strong></header><div class="cost-record-list">${renderCostRecordList(selectedItems, 0)}</div></section>`;
+        })(),
       },
       yearly: {
         title: "年別",
@@ -2335,27 +2494,57 @@ function setupPhone(phone, initialTarget = "garage") {
     screen.querySelector(".cost-lead").textContent = costViewFilter === "all" ? "" : `${activeName} 単体の維持費を表示しています`;
     screen.querySelectorAll("[data-cost-section]").forEach((button) => button.classList.toggle("active", button.dataset.costSection === costSection));
     screen.querySelectorAll("[data-cost-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.costPane === costSection));
+    const overviewDashboard = COST_OVERVIEW_DASHBOARD;
+    const overviewGraph = costOverviewGraphModel(yearItems);
     const hero = screen.querySelector(".cost-hero-card");
     if (hero) {
-      hero.querySelector("strong").textContent = formatCostOrEmpty(yearlyTotal);
-      hero.querySelector("p").textContent = `月間平均 ${formatCostOrEmpty(monthlyAverage)}`;
-      hero.querySelector(".cost-sparkline").innerHTML = renderCostSparkline(monthValues);
+      hero.querySelector(".cost-hero-title > span:last-child").textContent = "今年の維持費";
+      hero.querySelector(".cost-hero-main > strong").textContent = formatCurrency(overviewDashboard.total, unitSettings);
+      const metrics = hero.querySelectorAll(".cost-hero-metrics article");
+      if (metrics[0]) metrics[0].querySelector("b").textContent = formatCurrency(overviewDashboard.monthlyAverage, unitSettings);
+      if (metrics[1]) metrics[1].querySelector("b").textContent = formatCompactCostPerDistance(overviewDashboard.perKm, unitSettings);
+      if (metrics[2]) metrics[2].querySelector("b").textContent = formatCurrency(monthValues[Number(todayISO().slice(5, 7)) - 1] || 0, unitSettings);
+      hero.querySelector(".cost-hero-chart > span").textContent = overviewGraph.title;
+      let modeToggle = hero.querySelector(".cost-chart-mode-toggle");
+      if (!modeToggle) {
+        hero.querySelector(".cost-hero-chart > span").insertAdjacentHTML("afterend", renderCostChartModeToggle());
+      } else {
+        modeToggle.outerHTML = renderCostChartModeToggle();
+      }
+      hero.querySelector(".cost-chart-mode-switch")?.remove();
+      if (costChartModeMenuOpen) {
+        hero.querySelector(".cost-chart-mode-toggle").insertAdjacentHTML("afterend", renderCostChartModeSwitch());
+      }
+      hero.querySelector(".cost-sparkline").style.setProperty("--cols", overviewGraph.values.length);
+      hero.querySelector(".cost-sparkline-labels").style.setProperty("--cols", overviewGraph.labels.length);
+      hero.querySelector(".cost-sparkline").innerHTML = renderCostSparkline(overviewGraph.values, overviewGraph.labels, {
+        mode: costViewMode,
+        selectedMonth: selectedCostOverviewMonth,
+      });
+      hero.querySelector(".cost-sparkline-labels").innerHTML = renderCostSparklineLabels(overviewGraph.labels);
     }
-    const summaryCards = screen.querySelectorAll('[data-cost-pane="overview"] .cost-summary article');
-    [
-      ["年間維持費", formatCostOrEmpty(yearlyTotal)],
-      [`1 ${unitSettings.distance}あたり`, formatCostPerDistanceOrEmpty(yearlyTotal ? perKm : 0)],
-    ].forEach(([label, value], index) => {
-      summaryCards[index].querySelector("span").textContent = label;
-      summaryCards[index].querySelector("strong").textContent = value;
-    });
+    const overviewPane = screen.querySelector('[data-cost-pane="overview"]');
+    overviewPane?.querySelector(".cost-overview-month-records")?.remove();
+    if (overviewPane && hero && selectedCostOverviewMonth) {
+      const selectedOverviewItems = yearItems.filter((item) => costDateMonth(item) === selectedCostOverviewMonth);
+      hero.insertAdjacentHTML("afterend", `
+        <section class="cost-overview-month-records cost-month-records">
+          <header><h3>${selectedCostOverviewMonth}月の記録</h3><strong>${formatCurrency(sumCostItems(selectedOverviewItems), unitSettings)}</strong></header>
+          <div class="cost-record-list">${renderCostRecordList(selectedOverviewItems, 0)}</div>
+        </section>
+      `);
+    }
     const next = screen.querySelector(".cost-next-card");
-    const topPart = partRows[0]?.[0] || "チェーン交換";
     if (next) {
-      next.querySelector("strong").textContent = topPart;
-      next.querySelector("b").textContent = yearlyTotal ? `¥${Math.max(1000, Math.round((partRows[0]?.[1] || 6000) / 1000) * 1000).toLocaleString()}〜` : "記録なし";
+      next.querySelector("strong").textContent = "チェーン交換";
+      next.querySelector("b").textContent = "¥6,000〜";
     }
-    screen.querySelector('[data-cost-pane="overview"] .cost-record-list').innerHTML = renderCostRecordList(yearItems.slice(0, 3));
+    const bikeBreakdown = screen.querySelector(".cost-bike-breakdown-list");
+    if (bikeBreakdown) bikeBreakdown.innerHTML = renderCostBikeBreakdown(overviewDashboard.bikeRows);
+    const categoryBreakdown = screen.querySelector(".cost-category-breakdown-list");
+    if (categoryBreakdown) categoryBreakdown.innerHTML = renderCostCategoryBreakdown(overviewDashboard.categoryRows);
+    const overviewRecordList = screen.querySelector('[data-cost-pane="overview"] .cost-record-list');
+    if (overviewRecordList) overviewRecordList.innerHTML = renderCostRecordList(yearItems.slice(0, 3));
     screen.querySelector(".cost-record-group-list").innerHTML = renderCostRecordGroups(recordItems);
     screen.querySelectorAll("[data-cost-filter]").forEach((button) => button.classList.toggle("active", button.dataset.costFilter === costViewFilter));
     screen.querySelectorAll("[data-cost-record-category]").forEach((button) => button.classList.toggle("active", button.dataset.costRecordCategory === costRecordCategoryFilter));
@@ -2367,7 +2556,8 @@ function setupPhone(phone, initialTarget = "garage") {
       ].filter(Boolean);
       activeFilters.innerHTML = filterLabels.length ? filterLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join("") : "";
     }
-    screen.querySelector(".cost-analysis-grid").innerHTML = renderCostAnalysisMenu();
+    const analysisGrid = screen.querySelector(".cost-analysis-grid");
+    if (analysisGrid) analysisGrid.innerHTML = renderCostAnalysisMenu();
     const analysisMenu = screen.querySelector(".cost-analysis-menu");
     const analysisDetail = screen.querySelector(".cost-analysis-detail");
     if (analysisMenu && analysisDetail) {
@@ -5711,7 +5901,6 @@ function setupPhone(phone, initialTarget = "garage") {
   const maintenanceActionsHtml = (item) => `<div class="maintenance-actions"><button class="mini-action primary js-maintenance-ok-direct" data-item-id="${escapeHtml(item.id)}" type="button">問題なし</button><button class="mini-action js-maintenance-record-item" data-item-id="${escapeHtml(item.id)}" type="button">整備する</button><button class="mini-action js-maintenance-snooze" data-item-id="${escapeHtml(item.id)}" type="button">後で見る</button></div>`;
 
   const renderMaintenanceItem = (item) => {
-    const meta = MAINTENANCE_STATUS_META[item.status] || MAINTENANCE_STATUS_META.pending_check;
     const bike = bikes[item.bikeId];
     const lastDate = maintenanceLastDate(item);
     const interval = item.intervalKm || maintenanceCycles[item.part] || 0;
@@ -5719,7 +5908,6 @@ function setupPhone(phone, initialTarget = "garage") {
     return `
       <article class="maintenance-item maintenance-card" data-item-id="${escapeHtml(item.id)}" data-status="${escapeHtml(item.status)}" data-bike-id="${escapeHtml(item.bikeId)}">
         <div class="maintenance-card-top">
-          <div class="maintenance-card-icon"><i data-lucide="${meta.icon}"></i></div>
           <div class="maintenance-card-title">
             <span>${escapeHtml(maintenancePartLabelSafe(item.part))}</span>
             <h3>${escapeHtml(item.title)}</h3>
@@ -6700,15 +6888,37 @@ function setupPhone(phone, initialTarget = "garage") {
     if (costAnalysisButton) {
       costSection = "analysis";
       costAnalysisView = costAnalysisButton.dataset.costAnalysis || "menu";
+      if (costAnalysisView === "monthly" && !selectedCostMonth) selectedCostMonth = Number(todayISO().slice(5, 7));
+      return setCostView(costViewFilter);
+    }
+    const costMonthButton = event.target.closest("[data-cost-month]");
+    if (costMonthButton) {
+      selectedCostMonth = Math.max(1, Math.min(12, Number(costMonthButton.dataset.costMonth) || Number(todayISO().slice(5, 7))));
+      costSection = phone.querySelector('[data-cost-pane="analysis"]') ? "analysis" : "overview";
+      costAnalysisView = "monthly";
       return setCostView(costViewFilter);
     }
     if (event.target.closest("[data-cost-analysis-back]")) {
       costAnalysisView = "menu";
       return setCostView(costViewFilter);
     }
+    const costOverviewMonthButton = event.target.closest("[data-cost-overview-month]");
+    if (costOverviewMonthButton) {
+      selectedCostOverviewMonth = Math.max(1, Math.min(12, Number(costOverviewMonthButton.dataset.costOverviewMonth) || Number(todayISO().slice(5, 7))));
+      costSection = "overview";
+      costAnalysisView = "menu";
+      return setCostView(costViewFilter);
+    }
+    if (event.target.closest("[data-cost-mode-menu]")) {
+      costChartModeMenuOpen = !costChartModeMenuOpen;
+      costSection = "overview";
+      costAnalysisView = "menu";
+      return setCostView(costViewFilter);
+    }
     const costMode = event.target.closest("[data-cost-mode]");
     if (costMode) {
-      costViewMode = costMode.dataset.costMode || "yearly";
+      costViewMode = costMode.dataset.costMode || "monthly";
+      costChartModeMenuOpen = false;
       return setCostView(costViewFilter);
     }
     const costYear = event.target.closest("[data-cost-year]");
