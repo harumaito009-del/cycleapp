@@ -11,6 +11,7 @@ $files = @(
   "service-worker.js",
   "capacitor.js",
   "capacitor-app.js",
+  "capacitor-local-notifications.js",
   "manifest.json",
   "icon-192.png",
   "icon-512.png"

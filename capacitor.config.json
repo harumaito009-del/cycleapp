@@ -1,5 +1,11 @@
 {
   "appId": "com.haruma.bikegarage",
   "appName": "Bike Garage",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_bike_garage",
+      "iconColor": "#26A69A"
+    }
+  }
 }

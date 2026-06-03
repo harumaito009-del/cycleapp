@@ -567,6 +567,7 @@ const PARTS_STORAGE_KEY = "bikeGarageParts";
 const RIDES_STORAGE_KEY = "bikeGarageRides";
 const COSTS_STORAGE_KEY = "bikeGarageCosts";
 const NOTIFICATION_SETTINGS_KEY = "bikeGarageNotificationSettings";
+const NOTIFICATION_DEVICE_IDS_KEY = "bikeGarageDeviceNotificationIds";
 const LAST_BACKUP_KEY = "bikeGarageLastBackupAt";
 const GARAGE_NAME_KEY = "bikeGarageName";
 const THEME_STORAGE_KEY = "bikeGarageTheme";
@@ -585,6 +586,7 @@ const APP_STORAGE_KEYS = [
   COSTS_STORAGE_KEY,
   UNIT_SETTINGS_KEY,
   NOTIFICATION_SETTINGS_KEY,
+  NOTIFICATION_DEVICE_IDS_KEY,
   PREFERRED_BIKE_KEY,
   GARAGE_NAME_KEY,
   LAST_BACKUP_KEY,
@@ -608,6 +610,8 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   postRide: false,
   notifyTime: "20:00",
 };
+const DEVICE_NOTIFICATION_CHANNEL_ID = "bike-garage-maintenance";
+const DEVICE_NOTIFICATION_SMALL_ICON = "ic_stat_bike_garage";
 const NOTIFICATION_SETTING_LABELS = {
   maintenance: "整備通知",
   checkRequest: "確認依頼通知",
@@ -740,6 +744,8 @@ function formatCompactCostPerDistance(valueJpyPerKm, settings) {
 function formatDisplayDate(baseDate, format = "YYYY/MM/DD") {
   const [year, month, day] = String(baseDate || "").replaceAll("/", "-").split("-");
   if (!year || !month || !day) return baseDate || "";
+  if (format === "YYYY-MM-DD") return `${year}-${month}-${day}`;
+  if (format === "M月D日") return `${Number(month)}月${Number(day)}日`;
   if (format === "MM/DD/YYYY") return `${month}/${day}/${year}`;
   if (format === "DD/MM/YYYY") return `${day}/${month}/${year}`;
   return `${year}/${month}/${day}`;
@@ -778,6 +784,7 @@ function setupPhone(phone, initialTarget = "garage") {
   let maintenanceItems = loadStoredList(MAINTENANCE_ITEMS_KEY, DEFAULT_MAINTENANCE_ITEMS);
   let maintenanceHistory = loadStoredList(MAINTENANCE_HISTORY_KEY, DEFAULT_MAINTENANCE_HISTORY);
   let notificationQueue = loadStoredList(NOTIFICATION_QUEUE_KEY, []);
+  let deviceNotificationIds = loadStoredList(NOTIFICATION_DEVICE_IDS_KEY, []);
   let ridesData = loadStoredList(RIDES_STORAGE_KEY, DEFAULT_RIDES_DATA);
   let entryState = { mode: "new", rideId: null, bikeId: preferredBikeId || "new-road", weather: "sun", road: "dry", intensity: "easy" };
   let costsData = loadStoredList(COSTS_STORAGE_KEY, []);
@@ -1273,7 +1280,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const row = phone.querySelector('[data-setting="units"] p');
     const value = phone.querySelector('[data-setting="units"] .settings-value');
     if (row) row.textContent = "距離・重量・通貨の表示";
-    if (value) value.textContent = `${unitSettings.distance} / ${unitSettings.currency}`;
+    if (value) value.textContent = `${unitSettings.distance === "mile" ? "mi" : "km"} / ${CURRENCY_SYMBOLS[unitSettings.currency] || unitSettings.currency}`;
   };
 
   const updateGarageNameDisplay = () => {
@@ -1354,6 +1361,149 @@ function setupPhone(phone, initialTarget = "garage") {
     saveStoredList(NOTIFICATION_QUEUE_KEY, notificationQueue);
   };
 
+  const localNotificationsPlugin = () => window.Capacitor?.Plugins?.LocalNotifications || window.capacitorLocalNotifications?.LocalNotifications;
+
+  const deviceNotificationsAvailable = () => Boolean(
+    !phone.classList.contains("story-phone") &&
+    window.Capacitor?.isNativePlatform?.() &&
+    localNotificationsPlugin()
+  );
+
+  const saveDeviceNotificationIds = () => {
+    deviceNotificationIds = deviceNotificationIds
+      .filter((record) => record?.key && Number.isFinite(Number(record.id)))
+      .slice(-48);
+    saveStoredList(NOTIFICATION_DEVICE_IDS_KEY, deviceNotificationIds);
+  };
+
+  const notificationNumericId = (key) => {
+    const text = String(key || "bike-garage-notification");
+    let hash = 0;
+    for (let index = 0; index < text.length; index += 1) {
+      hash = ((hash * 31) + text.charCodeAt(index)) & 0x7fffffff;
+    }
+    return hash || 1;
+  };
+
+  const notificationPlainText = (value, fallback = "") => String(value || fallback)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const nextDeviceNotificationTime = () => {
+    const [hours, minutes] = String(notificationSettings.notifyTime || DEFAULT_NOTIFICATION_SETTINGS.notifyTime)
+      .split(":")
+      .map((part) => Number(part));
+    const at = new Date();
+    at.setHours(Number.isFinite(hours) ? hours : 20, Number.isFinite(minutes) ? minutes : 0, 0, 0);
+    if (at.getTime() <= Date.now() + 30000) at.setTime(Date.now() + 5000);
+    return at;
+  };
+
+  const ensureDeviceNotificationPermission = async () => {
+    const plugin = localNotificationsPlugin();
+    if (!plugin) return false;
+    let status = await plugin.checkPermissions?.().catch(() => null);
+    if (status?.display !== "granted") {
+      status = await plugin.requestPermissions?.().catch(() => null);
+    }
+    return status?.display === "granted";
+  };
+
+  const ensureDeviceNotificationChannel = async () => {
+    const plugin = localNotificationsPlugin();
+    if (!plugin?.createChannel) return;
+    await plugin.createChannel({
+      id: DEVICE_NOTIFICATION_CHANNEL_ID,
+      name: "Bike Garage",
+      description: "Maintenance reminders",
+      importance: 4,
+      visibility: 1,
+      lights: true,
+      lightColor: "#26A69A",
+      vibration: true,
+    }).catch(() => {});
+  };
+
+  const cancelDeviceNotifications = async (records) => {
+    const plugin = localNotificationsPlugin();
+    const notifications = records
+      .map((record) => ({ id: Number(record.id) }))
+      .filter((record) => Number.isFinite(record.id));
+    if (!plugin || !notifications.length) return;
+    await plugin.cancel?.({ notifications }).catch(() => {});
+    await plugin.removeDeliveredNotifications?.({ notifications }).catch(() => {});
+  };
+
+  const syncDeviceNotifications = async () => {
+    if (!deviceNotificationsAvailable()) return;
+    const wantedNotices = notificationQueue.filter((notice) => notice.unread && notificationTypeEnabled(notice.type));
+    const wantedKeys = new Set(wantedNotices.map((notice) => notice.id));
+    const staleRecords = deviceNotificationIds.filter((record) => !wantedKeys.has(record.key));
+    if (staleRecords.length) {
+      await cancelDeviceNotifications(staleRecords);
+      deviceNotificationIds = deviceNotificationIds.filter((record) => wantedKeys.has(record.key));
+      saveDeviceNotificationIds();
+    }
+
+    const scheduledKeys = new Set(deviceNotificationIds.map((record) => record.key));
+    const unscheduled = wantedNotices.filter((notice) => !scheduledKeys.has(notice.id));
+    if (!unscheduled.length) return;
+    if (!await ensureDeviceNotificationPermission()) return;
+    await ensureDeviceNotificationChannel();
+
+    const firstAt = nextDeviceNotificationTime();
+    const notifications = unscheduled.map((notice, index) => {
+      const id = notificationNumericId(notice.id);
+      const at = new Date(firstAt.getTime() + (index * 1000));
+      return {
+        id,
+        title: notificationPlainText(notice.title, "Bike Garage"),
+        body: notificationPlainText(notice.body, "Maintenance reminder"),
+        schedule: { at },
+        channelId: DEVICE_NOTIFICATION_CHANNEL_ID,
+        smallIcon: DEVICE_NOTIFICATION_SMALL_ICON,
+        extra: {
+          target: notice.target || "maintenance",
+          notificationId: notice.id,
+        },
+      };
+    });
+    await localNotificationsPlugin()?.schedule?.({ notifications });
+    deviceNotificationIds = [
+      ...deviceNotificationIds.filter((record) => wantedKeys.has(record.key)),
+      ...notifications.map((notification, index) => ({ key: unscheduled[index].id, id: notification.id })),
+    ];
+    saveDeviceNotificationIds();
+  };
+
+  let deviceNotificationSyncTimer;
+  const queueDeviceNotificationSync = () => {
+    if (!deviceNotificationsAvailable()) return;
+    clearTimeout(deviceNotificationSyncTimer);
+    deviceNotificationSyncTimer = setTimeout(() => {
+      syncDeviceNotifications().catch((error) => console.warn("Device notification sync failed:", error));
+    }, 250);
+  };
+
+  const attachDeviceNotificationListener = () => {
+    if (!deviceNotificationsAvailable() || window.__bikeGarageDeviceNotificationListenerAttached) return;
+    window.__bikeGarageDeviceNotificationListenerAttached = true;
+    localNotificationsPlugin()?.addListener?.("localNotificationActionPerformed", (event) => {
+      const notification = event?.notification || {};
+      const payload = notification.extra || notification.data || {};
+      const notificationId = payload.notificationId;
+      if (notificationId) {
+        notificationQueue = notificationQueue.map((notice) => notice.id === notificationId ? { ...notice, unread: false } : notice);
+        saveMaintenanceState();
+        renderNotifications();
+      }
+      setActiveScreen(payload.target || "maintenance");
+    }).catch(() => {
+      window.__bikeGarageDeviceNotificationListenerAttached = false;
+    });
+  };
+
   const saveMaintenanceCollapsedState = () => {
     localStorage.removeItem(MAINTENANCE_COLLAPSED_KEY);
   };
@@ -1370,6 +1520,7 @@ function setupPhone(phone, initialTarget = "garage") {
   const saveNotificationSettings = () => {
     notificationSettings = normalizeNotificationSettings(notificationSettings);
     saveToStorage(NOTIFICATION_SETTINGS_KEY, notificationSettings);
+    queueDeviceNotificationSync();
   };
 
   const updateNotificationSettingsUi = () => {
@@ -1578,6 +1729,7 @@ function setupPhone(phone, initialTarget = "garage") {
     maintenanceItems = DEFAULT_MAINTENANCE_ITEMS.map((item) => ({ ...item }));
     maintenanceHistory = DEFAULT_MAINTENANCE_HISTORY.map((item) => ({ ...item }));
     notificationQueue = [];
+    deviceNotificationIds = [];
     ridesData = [];
     costsData = [];
     unitSettings = { ...DEFAULT_UNIT_SETTINGS };
@@ -1890,6 +2042,7 @@ function setupPhone(phone, initialTarget = "garage") {
     `).join("") : `<div class="simple-copy"><p>現在の通知はありません。</p></div>`;
     phone.querySelector(".js-notification-trigger")?.classList.toggle("has-unread", notificationQueue.some((notice) => notice.unread));
     window.lucide?.createIcons();
+    queueDeviceNotificationSync();
   };
 
   const applyUnitDisplays = () => {
@@ -6169,41 +6322,72 @@ function setupPhone(phone, initialTarget = "garage") {
   `, "simple-info-sheet");
   };
 
-  const unitSelect = (name, icon, label, copy, options) => `
-    <label class="settings-row unit-select-row">
+  const unitCurrencySymbol = () => CURRENCY_SYMBOLS[unitSettings.currency] || unitSettings.currency;
+  const unitRideValue = () => unitSettings.distance === "mile" || unitSettings.speed === "mph" ? "mi / mph" : "km / km/h";
+  const unitWeightValue = () => unitSettings.weight === "lb" ? "lb" : "kg";
+  const unitDateValue = () => formatDisplayDate("2025-05-18", unitSettings.dateFormat);
+  const unitApplyHistory = () => unitSettings.applyHistory !== false;
+  const unitPanelValue = (panel) => ({
+    ride: unitRideValue(),
+    weight: unitWeightValue(),
+    money: unitCurrencySymbol(),
+    date: unitDateValue(),
+  }[panel] || "");
+  const unitPanelTitle = (panel) => ({
+    ride: "距離・速度",
+    weight: "重量",
+    money: "通貨",
+    date: "日付",
+  }[panel] || "単位");
+  const unitPanelOptions = (panel) => ({
+    ride: [
+      { value: "metric", label: "km / km/h", desc: "日本で使いやすい標準表示", patch: { distance: "km", speed: "km/h" } },
+      { value: "imperial", label: "mile / mph", desc: "海外式の距離・速度表示", patch: { distance: "mile", speed: "mph" } },
+    ],
+    weight: [
+      { value: "kg", label: "kg", desc: "バイク・パーツ重量の標準表示", patch: { weight: "kg" } },
+      { value: "lb", label: "lb", desc: "ポンド表示", patch: { weight: "lb" } },
+    ],
+    money: [
+      { value: "JPY", label: "¥", desc: "日本円で表示", patch: { currency: "JPY" } },
+      { value: "USD", label: "$", desc: "米ドルで表示", patch: { currency: "USD" } },
+    ],
+    date: [
+      { value: "YYYY/MM/DD", label: "2025/05/18", desc: "数字だけで揃える表示", patch: { dateFormat: "YYYY/MM/DD" } },
+      { value: "M月D日", label: "5月18日", desc: "短い日本語で表示", patch: { dateFormat: "M月D日" } },
+      { value: "YYYY-MM-DD", label: "2025-05-18", desc: "システム寄りの表示", patch: { dateFormat: "YYYY-MM-DD" } },
+    ],
+  }[panel] || []);
+  const unitActiveOptionValue = (panel) => ({
+    ride: unitSettings.distance === "mile" || unitSettings.speed === "mph" ? "imperial" : "metric",
+    weight: unitSettings.weight,
+    money: unitSettings.currency,
+    date: unitSettings.dateFormat,
+  }[panel] || "");
+  const unitCompactRow = (panel, icon, label, copy) => `
+    <button class="settings-row unit-compact-row js-unit-open" type="button" data-unit-panel="${panel}">
       <i data-lucide="${icon}"></i>
       <div><h3>${label}</h3><p>${copy}</p></div>
-      <select name="${name}" aria-label="${label}">
-        ${options.map((option) => {
-          const value = typeof option === "object" ? option.value : option;
-          const text = typeof option === "object" ? option.label : option;
-          return `<option value="${value}" ${unitSettings[name] === value ? "selected" : ""}>${text}</option>`;
-        }).join("")}
-      </select>
-    </label>
+      <span class="settings-row-action unit-row-value"><b data-unit-value="${panel}">${unitPanelValue(panel)}</b><i data-lucide="chevron-right"></i></span>
+    </button>
   `;
-
-  const unitCurrencyLabel = () => unitSettings.currency === "JPY" ? "¥ JPY" : unitSettings.currency;
-  const unitApplyHistory = () => unitSettings.applyHistory !== false;
   const settingsUnitsHtml = () => `
-    <div class="unit-settings-sheet settings-fullscreen-sheet" data-apply-history="${unitApplyHistory() ? "true" : "false"}">
-      <div class="settings-list settings-preview-list unit-settings-list">
-        ${unitSelect("distance", "ruler", "距離", "走行距離・整備距離の表示", ["km", { value: "mile", label: "mile" }])}
-        ${unitSelect("speed", "activity", "速度", "ライド記録の速度表示", ["km/h", "mph"])}
-        ${unitSelect("weight", "weight", "重量", "バイク・パーツ重量の表示", ["kg", "lb"])}
-        ${unitSelect("currency", "receipt-japanese-yen", "通貨", "維持費・パーツ費用の表示", [
-          { value: "JPY", label: "¥ JPY" },
-          { value: "USD", label: "$ USD" },
-          { value: "EUR", label: "€ EUR" },
-        ])}
-        ${unitSelect("dateFormat", "calendar-days", "日付", "ライド履歴・費用記録の日付形式", ["YYYY/MM/DD", "MM/DD/YYYY", "DD/MM/YYYY"])}
-      </div>
+    <div class="unit-settings-sheet settings-fullscreen-sheet">
+      <section class="unit-settings-section">
+        <h2 class="settings-preview-title">変更する項目</h2>
+        <div class="settings-list settings-preview-list unit-settings-list">
+          ${unitCompactRow("ride", "ruler", "距離・速度", "ホーム / ライド / 整備距離")}
+          ${unitCompactRow("weight", "weight", "重量", "バイク・パーツ重量")}
+          ${unitCompactRow("money", "receipt-japanese-yen", "通貨", "維持費・パーツ費用")}
+          ${unitCompactRow("date", "calendar-days", "日付", "ライド履歴・費用記録")}
+        </div>
+      </section>
       <button class="settings-row unit-history-toggle js-units-history-toggle" type="button" aria-pressed="${unitApplyHistory() ? "true" : "false"}">
         <i data-lucide="history"></i>
-        <div><h3>過去の記録にも反映</h3><p>保存後に履歴・整備・維持費の表示を更新</p></div>
+        <div><h3>過去の記録にも反映</h3><p>履歴・整備・維持費の表示を同じ単位で更新</p></div>
         <span class="toggle-switch ${unitApplyHistory() ? "active" : ""}" aria-hidden="true"></span>
       </button>
-      <button class="primary-action unit-save-action js-save-units" type="button">保存する</button>
+      <p class="unit-inline-note">数値は保存済みの基準値から表示換算します。選択を変えるとすぐ反映されます。</p>
     </div>
   `;
   const renderSettingsUnitsScreen = () => {
@@ -6214,17 +6398,23 @@ function setupPhone(phone, initialTarget = "garage") {
   };
   const openUnitSettingsSheet = () => setActiveScreen("settings-units");
 
-  const persistUnitSettings = () => {
-    const sheet = phone.querySelector(".unit-settings-sheet");
-    if (!sheet) return;
-    unitSettings = {
-      distance: sheet.querySelector('[name="distance"]')?.value || DEFAULT_UNIT_SETTINGS.distance,
-      speed: sheet.querySelector('[name="speed"]')?.value || DEFAULT_UNIT_SETTINGS.speed,
-      weight: sheet.querySelector('[name="weight"]')?.value || DEFAULT_UNIT_SETTINGS.weight,
-      currency: sheet.querySelector('[name="currency"]')?.value || DEFAULT_UNIT_SETTINGS.currency,
-      dateFormat: sheet.querySelector('[name="dateFormat"]')?.value || DEFAULT_UNIT_SETTINGS.dateFormat,
-      applyHistory: sheet.dataset.applyHistory !== "false",
-    };
+  const openUnitPickerSheet = (panel) => {
+    const options = unitPanelOptions(panel);
+    const activeValue = unitActiveOptionValue(panel);
+    openDynamicSheet("unit-picker", unitPanelTitle(panel), `
+      <div class="unit-sheet-list" data-unit-panel="${panel}">
+        ${options.map((option) => `
+          <button class="unit-sheet-option ${option.value === activeValue ? "active" : ""}" type="button" data-unit-option="${option.value}">
+            <span><strong>${escapeHtml(option.label)}</strong><span>${escapeHtml(option.desc)}</span></span>
+            <span class="settings-radio ${option.value === activeValue ? "active" : ""}" aria-hidden="true"></span>
+          </button>
+        `).join("")}
+      </div>
+    `, "settings-preview-bottom-sheet unit-picker-bottom-sheet");
+  };
+
+  const persistUnitSettings = (nextSettings = unitSettings) => {
+    unitSettings = { ...DEFAULT_UNIT_SETTINGS, ...unitSettings, ...nextSettings };
     saveUnitSettings(unitSettings);
     updateUnitSummary();
     renderRideEntry();
@@ -6236,7 +6426,13 @@ function setupPhone(phone, initialTarget = "garage") {
     }
     renderSettingsUnitsScreen();
     closeAllSheets();
-    showToast("単位設定を保存しました");
+    showToast("単位設定を更新しました");
+  };
+
+  const applyUnitOption = (panel, value) => {
+    const option = unitPanelOptions(panel).find((item) => item.value === value);
+    if (!option) return;
+    persistUnitSettings(option.patch);
   };
 
   const backupStats = () => ({
@@ -6969,15 +7165,15 @@ function setupPhone(phone, initialTarget = "garage") {
     const cycleWheelOption = event.target.closest(".cycle-wheel-option");
     if (cycleWheelOption) return syncCycleWheelSelection(cycleWheelOption.closest(".js-cycle-wheel-picker"), cycleWheelOption.dataset.value, true);
     if (event.target.closest(".js-save-maintenance")) return addMaintenanceRecord();
+    const unitOpen = event.target.closest(".js-unit-open");
+    if (unitOpen) return openUnitPickerSheet(unitOpen.dataset.unitPanel);
+    const unitOption = event.target.closest(".unit-sheet-option[data-unit-option]");
+    if (unitOption) {
+      const panel = unitOption.closest("[data-unit-panel]")?.dataset.unitPanel;
+      return applyUnitOption(panel, unitOption.dataset.unitOption);
+    }
     if (event.target.closest(".js-units-history-toggle")) {
-      const sheet = event.target.closest(".unit-settings-sheet");
-      const button = event.target.closest(".js-units-history-toggle");
-      if (!sheet || !button) return;
-      const enabled = sheet.dataset.applyHistory !== "true";
-      sheet.dataset.applyHistory = enabled ? "true" : "false";
-      button.setAttribute("aria-pressed", enabled ? "true" : "false");
-      button.querySelector(".toggle-switch")?.classList.toggle("active", enabled);
-      return;
+      return persistUnitSettings({ applyHistory: !unitApplyHistory() });
     }
     if (event.target.closest(".js-save-units")) return persistUnitSettings();
     if (event.target.closest(".js-export-backup")) return exportBackup();
@@ -7161,6 +7357,7 @@ function setupPhone(phone, initialTarget = "garage") {
       notificationSettings.notifyTime = input?.value || DEFAULT_NOTIFICATION_SETTINGS.notifyTime;
       saveNotificationSettings();
       updateNotificationSettingsUi();
+      renderNotifications();
       closeAllSheets();
       return showToast("通知時間を更新しました");
     }
@@ -7214,6 +7411,7 @@ function setupPhone(phone, initialTarget = "garage") {
       phone.querySelector(".js-notification-trigger")?.classList.remove("has-unread");
       notificationQueue = notificationQueue.map((notice) => ({ ...notice, unread: false }));
       saveMaintenanceState();
+      queueDeviceNotificationSync();
       return showToast("通知をすべて既読にしました");
     }
     const notificationCard = event.target.closest(".notification-card");
@@ -7222,6 +7420,7 @@ function setupPhone(phone, initialTarget = "garage") {
       notificationQueue = notificationQueue.map((notice) => notice.id === notificationCard.dataset.notificationId ? { ...notice, unread: false } : notice);
       saveMaintenanceState();
       if (!phone.querySelector(".notification-card.unread")) phone.querySelector(".js-notification-trigger")?.classList.remove("has-unread");
+      queueDeviceNotificationSync();
       return setActiveScreen(notificationCard.dataset.target);
     }
     const sortOption = event.target.closest("[data-ride-sort-option]");
@@ -7706,6 +7905,7 @@ function setupPhone(phone, initialTarget = "garage") {
   window.addEventListener("resize", scheduleBikeFilterLayout);
   loadAppData();
   saveAppData();
+  attachDeviceNotificationListener();
   applyTheme(themeMode);
   updateGarageNameDisplay();
   updateNotificationSettingsUi();

@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="./styles.css?v=131" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
+    <script src="./capacitor-local-notifications.js?v=1" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
     <script src="./script.js?v=123" defer></script>
   </head>
@@ -251,16 +252,9 @@
           </header>
 
           <section class="settings-section">
-            <h2>バイク管理</h2>
-            <div class="settings-list">
-              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="list"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="cycles"><i data-lucide="wrench"></i><div><h3>パーツ周期</h3><p>交換目安と警告距離</p></div><i data-lucide="chevron-right"></i></button>
-            </div>
-          </section>
-
-          <section class="settings-section">
             <h2>基本設定</h2>
             <div class="settings-list">
+              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="list"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
               <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><strong class="settings-value">km / ¥</strong></button>
               <button class="settings-row" type="button" data-setting="theme"><i data-lucide="palette"></i><div><h3>表示テーマ</h3><p>ガレージUIの表示設定</p></div><strong class="settings-value">ライト</strong></button>
             </div>
