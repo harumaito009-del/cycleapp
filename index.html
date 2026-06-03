@@ -13,11 +13,11 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=125" />
+    <link rel="stylesheet" href="./styles.css?v=131" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
-    <script src="./script.js?v=121" defer></script>
+    <script src="./script.js?v=123" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -29,7 +29,6 @@
             </div>
             <div class="header-actions">
               <button class="icon-button notify-dot js-notification-trigger has-unread" aria-label="通知"><i data-lucide="bell"></i></button>
-              <button class="icon-button nav-target" data-target="settings" aria-label="設定"><i data-lucide="settings"></i></button>
             </div>
           </header>
 
@@ -150,42 +149,31 @@
           <section class="bike-info-card detail-tab-panel detail-history-panel" data-detail-panel="history" hidden></section>
         </section>
 
-        <section class="screen" data-screen="rides" aria-label="ライド履歴">
+        <section class="screen" data-screen="rides" aria-label="&#12521;&#12452;&#12489;">
           <header class="app-header">
-            <h1>ライド履歴</h1>
+            <h1>&#12521;&#12452;&#12489;</h1>
             <div class="header-actions">
-              <button class="text-action js-ride-sort-trigger" type="button"><i data-lucide="arrow-up-down"></i>並び替え</button>
-              <button class="text-action js-ride-filter-trigger" type="button"><i data-lucide="filter"></i>フィルター</button>
+              <button class="icon-button js-ride-info" type="button" aria-label="情報"><i data-lucide="info"></i></button>
             </div>
           </header>
 
-          <section class="ride-toolbar" aria-label="ライド検索">
-            <label class="ride-search">
-              <i data-lucide="search"></i>
-              <input id="ride-search-input" class="js-ride-search" type="search" placeholder="ライド名・メモ・場所で検索" aria-label="ライド履歴を検索" autocomplete="off" inputmode="search" enterkeyhint="search" />
-            </label>
-            <div class="active-filter-chips" aria-label="現在の条件"></div>
+          <section class="ride-toolbar" aria-label="&#12521;&#12452;&#12489;&#26908;&#32034;">
+            <div class="search-row">
+              <label class="ride-search">
+                <i data-lucide="search"></i>
+                <input id="ride-search-input" class="js-ride-search" type="search" placeholder="&#12521;&#12452;&#12489;&#21517;&#12539;&#12513;&#12514;&#12539;&#22580;&#25152;&#12391;&#26908;&#32034;" aria-label="&#12521;&#12452;&#12489;&#21517;&#12539;&#12513;&#12514;&#12539;&#22580;&#25152;&#12391;&#26908;&#32034;" autocomplete="off" inputmode="search" enterkeyhint="search" />
+              </label>
+              <button class="filter-trigger js-ride-filter-trigger" type="button" aria-label="filter"><i data-lucide="sliders-horizontal"></i></button>
+            </div>
+            <div class="active-filter-chips" aria-label="&#29694;&#22312;&#12398;&#26465;&#20214;"></div>
           </section>
 
-          <section class="ride-timeline">
-            <h2>2025年5月</h2>
-            <article class="history-card ride-card" data-ride-id="ride-1" data-bike="new-road" data-weather="sun" data-road="dry" data-intensity="long" data-date="2025-05-18">
-              <time><b>5/18</b><span>日</span></time>
-              <div><h3>朝のロングライド</h3><p><strong>92.4 km</strong><strong>3:42:18</strong><strong>24.9 km/h</strong><strong>1,256 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div>
-              <div class="ride-tags"><span class="sun">晴れ</span><span class="hard">高強度</span></div>
-            </article>
-            <article class="history-card" data-bike="new-road" data-weather="sun" data-road="dry" data-intensity="hard" data-date="2025-05-14"><time><b>5/14</b><span>水</span></time><div><h3>ヒルクライム練</h3><p><strong>56.7 km</strong><strong>2:15:44</strong><strong>25.1 km/h</strong><strong>1,842 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div><div class="ride-tags"><span class="sun">晴れ</span><span class="hard">高強度</span></div></article>
-            <article class="history-card" data-bike="aero-rs" data-weather="wind" data-road="gravel" data-intensity="long" data-date="2025-05-11"><time><b>5/11</b><span>日</span></time><div><h3>グラベルアドベンチャー</h3><p><strong>64.3 km</strong><strong>2:48:07</strong><strong>22.9 km/h</strong><strong>987 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div><div class="ride-tags"><span class="gravel">砂利</span></div></article>
-            <article class="history-card" data-bike="climb-sl" data-weather="sun" data-road="dry" data-intensity="easy" data-date="2025-05-07"><time><b>5/7</b><span>水</span></time><div><h3>リカバリーライド</h3><p><strong>32.1 km</strong><strong>1:21:36</strong><strong>23.6 km/h</strong><strong>312 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div><div class="ride-tags"><span class="sun">晴れ</span><span class="easy">平地</span></div></article>
-            <article class="history-card" data-bike="new-road" data-weather="rain" data-road="dry" data-intensity="hard" data-date="2025-05-03"><time><b>5/3</b><span>土</span></time><div><h3>雨の耐久ライド</h3><p><strong>78.0 km</strong><strong>3:28:59</strong><strong>22.4 km/h</strong><strong>654 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div><div class="ride-tags"><span class="rain">雨</span><span class="hard">高強度</span></div></article>
-            <h2>2025年4月</h2>
-            <article class="history-card" data-bike="aero-rs" data-weather="wind" data-road="mud" data-intensity="easy" data-date="2025-04-27"><time><b>4/27</b><span>日</span></time><div><h3>林道ライド</h3><p><strong>45.2 km</strong><strong>2:03:11</strong><strong>22.0 km/h</strong><strong>728 m</strong></p><small>距離　　時間　　平均速度　　獲得標高</small></div><div class="ride-tags"><span class="mud">泥</span></div></article>
-          </section>
+          <section class="ride-timeline"></section>
           <section class="empty-state ride-empty" hidden>
             <i data-lucide="search-x"></i>
-            <h3>条件に合うライドはありません</h3>
-            <p>検索語句やフィルター条件を少しゆるめると見つかるかもしれません。</p>
-            <button class="primary-action compact js-filter-reset" type="button">フィルターをリセット</button>
+            <h3>&#26465;&#20214;&#12395;&#21512;&#12358;&#12521;&#12452;&#12489;&#12399;&#12354;&#12426;&#12414;&#12379;&#12435;</h3>
+            <p>&#26908;&#32034;&#35486;&#21477;&#12420;&#12501;&#12451;&#12523;&#12479;&#12540;&#26465;&#20214;&#12434;&#23569;&#12375;&#12422;&#12427;&#12417;&#12427;&#12392;&#35211;&#12388;&#12363;&#12427;&#12363;&#12418;&#12375;&#12428;&#12414;&#12379;&#12435;&#12290;</p>
+            <button class="primary-action compact js-filter-reset" type="button">&#12501;&#12451;&#12523;&#12479;&#12540;&#12434;&#12522;&#12475;&#12483;&#12488;</button>
           </section>
         </section>
 
@@ -208,8 +196,7 @@
           <section class="choice-list">
             <button class="js-entry-choice" data-entry-choice="bikeId" type="button"><i data-lucide="bike"></i><div><h3>使用バイク</h3><p>このライドで使ったバイク</p></div><strong data-entry-display="bikeId">NEW ROAD PRO</strong><i data-lucide="chevron-right"></i></button>
             <button class="js-entry-choice" data-entry-choice="weather" type="button"><i data-lucide="cloud-sun"></i><div><h3>天候</h3><p>タップして選択</p></div><strong data-entry-display="weather">晴れ</strong><i data-lucide="chevron-right"></i></button>
-            <button class="js-entry-choice" data-entry-choice="road" type="button"><i data-lucide="route"></i><div><h3>路面</h3><p>タップして選択</p></div><strong data-entry-display="road">ドライ</strong><i data-lucide="chevron-right"></i></button>
-            <button class="js-entry-choice" data-entry-choice="intensity" type="button"><i data-lucide="bar-chart-3"></i><div><h3>強度</h3><p>タップして選択</p></div><strong data-entry-display="intensity">イージー</strong><i data-lucide="chevron-right"></i></button>
+            <button class="js-entry-choice" data-entry-choice="road" type="button"><i data-lucide="route"></i><div><h3>路面</h3><p>砂利・泥を選択</p></div><strong data-entry-display="road">ドライ</strong><i data-lucide="chevron-right"></i></button>
           </section>
 
           <section class="entry-basic">
@@ -228,13 +215,8 @@
             <h2>コンディションタグ</h2>
             <p>該当するものを選択</p>
             <div class="condition-grid">
-              <button type="button" class="condition">雨</button>
               <button type="button" class="condition">泥</button>
               <button type="button" class="condition">砂利</button>
-              <button type="button" class="condition">強風</button>
-              <button type="button" class="condition">高強度</button>
-              <button type="button" class="condition">レース</button>
-              <button type="button" class="condition">ロングライド</button>
             </div>
           </section>
 
@@ -271,17 +253,16 @@
           <section class="settings-section">
             <h2>バイク管理</h2>
             <div class="settings-list">
-              <button class="settings-row" type="button" data-setting="preferred-bike"><i data-lucide="bike"></i><div><h3>よく使うバイク</h3><p>ライド登録時に初期選択するバイク</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="bike"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="cycles"><i data-lucide="settings-2"></i><div><h3>パーツ周期</h3><p>交換目安と警告距離</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="list"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="cycles"><i data-lucide="wrench"></i><div><h3>パーツ周期</h3><p>交換目安と警告距離</p></div><i data-lucide="chevron-right"></i></button>
             </div>
           </section>
 
           <section class="settings-section">
             <h2>基本設定</h2>
             <div class="settings-list">
-              <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><i data-lucide="chevron-right"></i></button>
-              <button class="settings-row" type="button" data-setting="theme"><i data-lucide="palette"></i><div><h3>表示テーマ</h3><p>ガレージUIの表示設定</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><strong class="settings-value">km / ¥</strong></button>
+              <button class="settings-row" type="button" data-setting="theme"><i data-lucide="palette"></i><div><h3>表示テーマ</h3><p>ガレージUIの表示設定</p></div><strong class="settings-value">ライト</strong></button>
             </div>
           </section>
 
@@ -290,8 +271,7 @@
             <div class="settings-list">
               <button class="settings-row" type="button" data-notification-setting="maintenance"><i data-lucide="bell-ring"></i><div><h3>整備通知</h3><p>整備時期を通知</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
               <button class="settings-row" type="button" data-notification-setting="checkRequest"><i data-lucide="eye"></i><div><h3>確認依頼通知</h3><p>目安到達時に確認を促す</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
-              <button class="settings-row" type="button" data-notification-setting="postRide"><i data-lucide="clipboard-check"></i><div><h3>ライド後チェック通知</h3><p>走行後の点検を促す</p></div><span class="toggle-switch" role="switch" aria-checked="false"></span></button>
-              <button class="settings-row" type="button" data-setting="notify-time"><i data-lucide="clock"></i><div><h3>通知時間</h3><p>毎日 20:00</p></div><i data-lucide="chevron-right"></i></button>
+              <button class="settings-row" type="button" data-setting="notify-time"><i data-lucide="clock"></i><div><h3>通知時間</h3><p>通知する時間帯を変更</p></div><strong class="settings-value">20:00</strong></button>
             </div>
           </section>
 
@@ -311,13 +291,58 @@
               <button class="settings-row" type="button" data-setting="backup"><i data-lucide="database-backup"></i><div><h3>データバックアップ</h3><p>ローカルデータを保護</p></div><i data-lucide="chevron-right"></i></button>
             </div>
           </section>
+
+        </section>
+
+        <section class="screen settings-subscreen" data-screen="settings-bike-management" aria-label="バイク管理">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>バイク管理</h1>
+            <button class="icon-button js-add-bike" type="button" aria-label="バイクを追加"><i data-lucide="plus"></i></button>
+          </header>
+          <div class="settings-fullscreen-content" data-settings-bike-management></div>
+        </section>
+
+        <section class="screen settings-subscreen bike-edit-screen" data-screen="settings-bike-edit" aria-label="バイク編集">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings-bike-management" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>バイク編集</h1>
+            <span></span>
+          </header>
+          <div class="settings-fullscreen-content" data-settings-bike-edit></div>
+        </section>
+
+        <section class="screen settings-subscreen" data-screen="settings-part-cycles" aria-label="パーツ周期">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>パーツ周期</h1>
+            <span></span>
+          </header>
+          <div class="settings-fullscreen-content" data-settings-part-cycles></div>
+        </section>
+
+        <section class="screen settings-subscreen" data-screen="settings-units" aria-label="単位設定">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>単位設定</h1>
+            <span></span>
+          </header>
+          <div class="settings-fullscreen-content" data-settings-units></div>
+        </section>
+
+        <section class="screen settings-subscreen" data-screen="settings-theme" aria-label="表示テーマ">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>表示テーマ</h1>
+            <span></span>
+          </header>
+          <div class="settings-fullscreen-content" data-settings-theme></div>
         </section>
 
         <section class="screen" data-screen="costs" aria-label="維持費">
           <header class="app-header">
             <h1>維持費</h1>
             <div class="header-actions">
-              <button class="icon-button subtle-icon js-cost-add" type="button" aria-label="費用を追加"><i data-lucide="plus"></i></button>
               <button class="icon-button js-cost-info" type="button" aria-label="情報"><i data-lucide="info"></i></button>
             </div>
           </header>
@@ -358,11 +383,6 @@
                 <div class="cost-sparkline-labels" aria-hidden="true"><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span></div>
               </div>
             </section>
-            <section class="cost-next-card">
-              <div><i data-lucide="flame"></i><span>次にかかりそうな費用</span><strong>チェーン交換</strong><p>目安：あと 350 km</p></div>
-              <b>¥6,000〜</b>
-              <i data-lucide="chevron-right"></i>
-            </section>
             <section class="cost-bike-breakdown">
               <div class="section-head compact"><h2>バイク別コスト</h2></div>
               <div class="cost-bike-breakdown-list"></div>
@@ -384,15 +404,11 @@
 
         </section>
 
-        <button class="ride-add-fab nav-target" data-target="entry" type="button" aria-label="ライドを追加">
-          <i data-lucide="plus"></i>
-        </button>
-
         <nav class="bottom-nav" aria-label="メニュー">
           <button class="nav-button active" data-target="garage"><i data-lucide="house"></i><span>ホーム</span></button>
           <button class="nav-button" data-target="rides"><i data-lucide="bike"></i><span>ライド</span></button>
-          <button class="nav-button" data-target="maintenance"><i data-lucide="wrench"></i><span>整備</span></button>
           <button class="nav-button" data-target="costs"><i data-lucide="receipt-japanese-yen"></i><span>維持費</span></button>
+          <button class="nav-button" data-target="settings"><i data-lucide="settings"></i><span>設定</span></button>
         </nav>
 
         <div class="modal-backdrop" data-sheet="notifications" hidden></div>
@@ -414,6 +430,9 @@
             <button class="text-action js-filter-reset" type="button">リセット</button>
             <button class="icon-button js-close-sheet" type="button" aria-label="閉じる"><i data-lucide="x"></i></button>
           </header>
+          <div class="filter-chip-group single-choice ride-sort-filter-group" data-ride-sort-group>
+            <h3>並び替え</h3>
+          </div>
           <p class="filter-count">表示件数：6件</p>
           <div class="filter-chip-group" data-filter-group="bike">
             <h3>バイク</h3>
@@ -432,16 +451,8 @@
           <div class="filter-chip-group" data-filter-group="road">
             <h3>路面</h3>
             <button class="filter-chip active" data-value="all">すべて</button>
-            <button class="filter-chip" data-value="dry">ドライ</button>
             <button class="filter-chip" data-value="gravel">砂利</button>
             <button class="filter-chip" data-value="mud">泥</button>
-          </div>
-          <div class="filter-chip-group" data-filter-group="intensity">
-            <h3>強度</h3>
-            <button class="filter-chip active" data-value="all">すべて</button>
-            <button class="filter-chip" data-value="easy">平地</button>
-            <button class="filter-chip" data-value="hard">高強度</button>
-            <button class="filter-chip" data-value="long">ロングライド</button>
           </div>
           <div class="filter-chip-group" data-filter-group="period">
             <h3>期間</h3>
@@ -499,7 +510,7 @@
             });
             return;
           }
-          navigator.serviceWorker.register("./service-worker.js?v=123").catch((error) => {
+          navigator.serviceWorker.register("./service-worker.js?v=124").catch((error) => {
             console.warn("Service worker registration failed:", error);
           });
         });
