@@ -1,4 +1,7 @@
 const DEFAULT_BIKE_IMAGE = "./assets/bikes/new-road-pro.png";
+
+// The icon library is loaded independently so a slow network never blocks app startup.
+window.addEventListener("lucide-ready", () => window.lucide?.createIcons());
 const EMPTY_BIKE_IMAGE = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23050d14'/%3E%3Cstop offset='1' stop-color='%23132332'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='960' height='540' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%2329455b' stroke-width='2' opacity='.45'%3E%3Cpath d='M0 420h960M0 300h960M0 180h960M160 0v540M320 0v540M480 0v540M640 0v540M800 0v540'/%3E%3C/g%3E%3Cpath d='M270 350h145l85-110 120 110h70' stroke='%235f7f9b' stroke-width='16' stroke-linecap='round' stroke-linejoin='round' fill='none' opacity='.55'/%3E%3Ccircle cx='250' cy='350' r='68' fill='none' stroke='%235f7f9b' stroke-width='14' opacity='.45'/%3E%3Ccircle cx='710' cy='350' r='68' fill='none' stroke='%235f7f9b' stroke-width='14' opacity='.45'/%3E%3C/svg%3E";
 const OLD_NEW_ROAD_IMAGE = "https://images.unsplash.com/photo-1485965120184-e220f721d03e";
 const NEW_ROAD_IMAGE = "./assets/bikes/new-road-pro.png";
@@ -7,12 +10,12 @@ const BIKE_IMAGES = {
   "aero-rs": "./assets/bikes/aero-rs.png",
   "climb-sl": "./assets/bikes/climb-sl.png",
 };
-const BIKE_DETAIL_PHOTO_WIDTH = 1248;
+const BIKE_DETAIL_PHOTO_WIDTH = 1280;
 const BIKE_DETAIL_PHOTO_HEIGHT = 800;
 const BIKE_DETAIL_PHOTO_ASPECT = BIKE_DETAIL_PHOTO_WIDTH / BIKE_DETAIL_PHOTO_HEIGHT;
 const bikes = {
   "new-road": {
-    name: "NEW ROAD PRO",
+    name: "Termac SL7",
     type: "ロード",
     role: "メインバイク",
     roleClass: "blue",
@@ -208,7 +211,7 @@ const DEFAULT_MAINTENANCE_ITEMS = [
   },
 ];
 const DEFAULT_MAINTENANCE_HISTORY = [
-  { id: "hist-brake-20260505", bikeId: "new-road", bikeName: "NEW ROAD PRO", part: "brake", title: "ブレーキ調整", date: "2026-05-05", note: "状態良好", cost: { originalAmount: 0, originalCurrency: "JPY", baseAmountJPY: 0, exchangeRateToJPY: 1, date: "2026-05-05" } },
+  { id: "hist-brake-20260505", bikeId: "new-road", bikeName: "Termac SL7", part: "brake", title: "ブレーキ調整", date: "2026-05-05", note: "状態良好", cost: { originalAmount: 0, originalCurrency: "JPY", baseAmountJPY: 0, exchangeRateToJPY: 1, date: "2026-05-05" } },
 ];
 const RIDE_CHECK_RECOMMENDATIONS = {
   雨: ["チェーン洗浄", "ブレーキ確認", "タイヤ確認"],
@@ -478,9 +481,9 @@ const costViews = {
     total: "¥46,820",
   },
   "new-road": {
-    title: "NEW ROAD PRO の維持費",
-    lead: "NEW ROAD PRO 単体の維持費を表示しています",
-    active: "NEW ROAD PRO",
+    title: "Termac SL7 の維持費",
+    lead: "Termac SL7 単体の維持費を表示しています",
+    active: "Termac SL7",
     yearlyLabel: "年間維持費",
     yearly: "¥30,640",
     perKm: "¥5.86 / km",
@@ -1702,7 +1705,7 @@ function setupPhone(phone, initialTarget = "garage") {
     Object.keys(bikes).forEach((key) => delete bikes[key]);
     Object.assign(bikes, {
       "new-road": {
-        name: "NEW ROAD PRO", type: "ロード", role: "メインバイク", roleClass: "blue", image: DEFAULT_BIKE_IMAGE,
+        name: "Termac SL7", type: "ロード", role: "メインバイク", roleClass: "blue", image: DEFAULT_BIKE_IMAGE,
         status: "良好", statusClass: "good", monthlyDistance: "214", distance: "5,246", hours: "265",
         next: "チェーン注油", nextSub: "あと 154 km", yearlyCost: "¥30,640", costPerKm: "¥5.86",
         recentCost: "¥3,200", topParts: [["チェーン", "¥8,460"], ["ブレーキ", "¥6,780"], ["タイヤ", "¥12,400"]],
@@ -2087,6 +2090,7 @@ function setupPhone(phone, initialTarget = "garage") {
       if (screenHistory.length > 30) screenHistory.shift();
     }
     activeScreenTarget = target;
+    phone.dataset.activeScreen = target;
     if (resetMaintenanceBlocks) {
       collapsedMaintenanceBlocks = createInitialMaintenanceCollapsedBlocks();
       renderMaintenance();
@@ -2389,7 +2393,7 @@ function setupPhone(phone, initialTarget = "garage") {
     topCategory: "消耗品",
     monthValues: [2100, 0, 8400, 3200, 33120, 0, 0, 0, 0, 0, 0, 0],
     bikeRows: [
-      { name: "NEW ROAD PRO", amount: 30640, distanceKm: 5246, perKm: 5.84 },
+      { name: "Termac SL7", amount: 30640, distanceKm: 5246, perKm: 5.84 },
       { name: "AERO RS", amount: 18420, distanceKm: 3214, perKm: 5.73 },
       { name: "CLIMB SL", amount: 12760, distanceKm: 1128, perKm: 11.31 },
     ],
@@ -3028,58 +3032,60 @@ function setupPhone(phone, initialTarget = "garage") {
       totalHours: hasDisplayValue(bike.hours) ? parseNumber(bike.hours) : "",
     };
     const bikeParts = partsForBike(bikeId);
-    const partSummary = overviewPartStatusSummary(bikeId);
-    const bikeMaintenance = maintenanceItems.filter((item) => item.bikeId === bikeId);
-    const status = overviewStatusFromParts(bikeParts, bikeMaintenance);
-    const nextMaintenance = overviewNextMaintenance(bikeId);
-    const nextMaintenanceLabel = nextMaintenance ? maintenancePartLabelSafe(nextMaintenance.part) : "\u4e88\u5b9a\u306a\u3057";
-    const nextRemaining = nextMaintenance ? maintenanceRemainingText(nextMaintenance) : "\u5fc5\u8981\u306b\u306a\u3063\u305f\u3089\u8868\u793a\u3057\u307e\u3059";
     const costSummary = overviewCostSummary(bikeId);
-    const infoRows = [
-      ["\u30d5\u30ec\u30fc\u30e0", info.frameMaterial, formatBikeInfoValue("frameMaterial", info.frameMaterial)],
-      ["\u5e74\u5f0f", info.year],
-      ["\u7528\u9014", info.mainUse, formatBikeInfoValue("mainUse", info.mainUse)],
-      ["\u8cfc\u5165\u65e5", info.purchaseDate, formatBikeInfoValue("purchaseDate", info.purchaseDate)],
-      ["\u8cfc\u5165\u4fa1\u683c", info.purchasePriceJPY, formatBikeInfoValue("purchasePriceJPY", info.purchasePriceJPY)],
-      ["\u30e1\u30e2", info.memo],
-    ].map(([label, raw, display = raw]) => `
-      <div class="overview-info-row">
-        <span>${label}</span>
-        <strong>${hasDisplayValue(raw) ? escapeHtml(String(display)) : "\u672a\u8a2d\u5b9a"}</strong>
-      </div>
-    `).join("");
+    const statusFor = (statusKey) => ({
+      good: { label: "良好", className: "good" },
+      checked_ok: { label: "問題なし", className: "good" },
+      needs_check: { label: "確認", className: "check" },
+      caution: { label: "確認推奨", className: "check" },
+      replacement_candidate: { label: "交換近い", className: "warn" },
+      needs_service: { label: "要整備", className: "warn" },
+    }[statusKey] || { label: "確認", className: "check" });
+    const namedPart = (name) => bikeParts.find((part) => String(part.name || "").includes(name)) || {};
+    const serviceRows = [
+      { icon: "link-2", name: "チェーン", fallback: "注油まであと154km", part: namedPart("チェーン") },
+      { icon: "disc-3", name: "ブレーキ", fallback: "問題なし", part: namedPart("ブレーキ") },
+      { icon: "circle", name: "タイヤ", fallback: "確認推奨", part: namedPart("タイヤ") },
+      { icon: "settings-2", name: "スプロケット", fallback: "良好", part: namedPart("スプロケット") },
+    ].map((row) => {
+      const part = row.part || {};
+      const meta = statusFor(part.status || (row.name === "タイヤ" ? "caution" : "good"));
+      const detail = hasDisplayValue(part.remainingLabel) ? part.remainingLabel : hasDisplayValue(part.nextAction) ? part.nextAction : row.fallback;
+      return `
+        <article class="detail-service-row">
+          <i data-lucide="${row.icon}"></i>
+          <div>
+            <strong>${row.name}</strong>
+            <span>${escapeHtml(detail)}</span>
+            <span class="detail-row-progress"><span style="width:${partProgress(part)}%"></span></span>
+          </div>
+          <em class="${meta.className}">${meta.label}</em>
+        </article>
+      `;
+    }).join("");
+    const summaryRows = [
+      ["総走行距離", optionalDistanceDisplay(bike.distance), "primary"],
+      ["今月走行", formatDistance(parseNumber(bike.monthlyDistance), unitSettings, 0), ""],
+      ["使用時間", hasDisplayValue(bike.hours) ? `${formatNumber(parseNumber(bike.hours), 0)} h` : "未設定", ""],
+      ["年間維持費", formatCurrency(costSummary.total, unitSettings), ""],
+    ].map(([label, value, className]) => `<article class="${className}"><span>${label}</span><strong>${value}</strong></article>`).join("");
+    const memo = hasDisplayValue(info.memo) ? escapeHtml(String(info.memo)) : "異音・ブレーキ感・変速違和感なし。次回点検時にタイヤ摩耗を確認。";
     list.innerHTML = `
-      <article class="overview-card overview-status-card ${status.tone}">
-        <div><span class="overview-kicker">\u30d0\u30a4\u30af\u5168\u4f53\u306e\u72b6\u614b</span><h2>${status.label}</h2><p>${escapeHtml(status.sub)}</p></div>
-        <i data-lucide="${status.tone === "red" ? "circle-alert" : status.tone === "amber" ? "eye" : "check-check"}"></i>
-      </article>
-      <article class="overview-card overview-maintenance-card">
-        <div class="section-head compact"><h2>\u6b21\u56de\u6574\u5099</h2><span>\u6b21\u306b\u3084\u308b\u3053\u3068</span></div>
-        <div class="overview-next-maintenance"><i data-lucide="${nextMaintenance ? MAINTENANCE_STATUS_META[nextMaintenance.status]?.icon || "wrench" : "circle-check"}"></i><div><strong>${escapeHtml(nextMaintenanceLabel)}</strong><p>${escapeHtml(nextRemaining)}</p></div></div>
-        <div class="overview-card-actions"><button class="mini-action js-bike-maintenance-chip" data-bike-id="${escapeHtml(bikeId)}" data-item-id="${escapeHtml(nextMaintenance?.id || "")}" type="button">\u5bfe\u5fdc\u3059\u308b</button></div>
-      </article>
-      <article class="overview-card overview-maintenance-summary-card">
-        <div class="section-head compact"><h2>\u6574\u5099\u72b6\u614b\u306e\u8981\u7d04</h2><span>\u5168\u4f53\u306e\u4ff0\u77b0</span></div>
-        <div class="overview-maintenance-summary-grid">
-          <article class="good"><span>\u6b63\u5e38</span><strong>${partSummary.good}</strong></article>
-          <article class="needs-check"><span>\u8981\u78ba\u8a8d</span><strong>${partSummary.needs_check}</strong></article>
-          <article class="replacement"><span>\u4ea4\u63db\u9593\u8fd1</span><strong>${partSummary.replacement_candidate}</strong></article>
-          <article class="needs-service"><span>\u8981\u6574\u5099</span><strong>${partSummary.needs_service}</strong></article>
-        </div>
-        <div class="overview-card-actions"><button class="mini-action js-detail-tab-link" data-detail-tab-target="parts" type="button">\u30d1\u30fc\u30c4\u3092\u898b\u308b</button><button class="mini-action primary js-bike-maintenance-chip" data-bike-id="${escapeHtml(bikeId)}" data-item-id="" type="button">\u6574\u5099\u753b\u9762\u3078</button></div>
-      </article>
-      <article class="overview-card overview-cost-card">
-        <div class="section-head compact"><h2>\u7dad\u6301\u8cbb</h2><button class="text-action nav-target" data-target="costs" data-cost-bike="${escapeHtml(bikeId)}" type="button">\u6240\u6709\u30b3\u30b9\u30c8\u628a\u63e1<i data-lucide="chevron-right"></i></button></div>
-        <div class="bike-cost-summary-grid overview-cost-grid"><article><span>\u4eca\u5e74\u306e\u7dad\u6301\u8cbb</span><strong>${formatCurrency(costSummary.total, unitSettings)}</strong></article><article><span>1 ${unitSettings.distance}\u3042\u305f\u308a</span><strong>${formatCostPerDistance(costSummary.perKm, unitSettings)}</strong></article><article><span>\u76f4\u8fd1\u306e\u8cbb\u7528</span><strong>${costSummary.latest}</strong></article></div>
-      </article>
-      <button class="overview-card overview-info-card js-edit-bike" type="button">
-        <div class="section-head compact"><h2>\u57fa\u672c\u60c5\u5831\u306e\u8981\u7d04</h2><span>\u8a73\u7d30\u306f\u5727\u7e2e\u8868\u793a</span></div>
-        <div class="overview-info-grid">${infoRows}</div><i class="overview-card-chevron" data-lucide="chevron-right"></i>
-      </button>
+      <section class="detail-section">
+        <h2>走行サマリー</h2>
+        <div class="detail-summary-grid">${summaryRows}</div>
+      </section>
+      <section class="detail-section">
+        <h2>整備状態</h2>
+        <div class="detail-service-list">${serviceRows}</div>
+      </section>
+      <section class="detail-section">
+        <h2>メモ</h2>
+        <article class="detail-memo-card"><p>${memo}</p></article>
+      </section>
     `;
     window.lucide?.createIcons();
   };
-
   const renderDetailHistoryLegacy = (bikeId = currentBikeId) => {
     const panel = phone.querySelector('[data-detail-panel="history"]');
     if (!panel) return;
@@ -3270,9 +3276,7 @@ function setupPhone(phone, initialTarget = "garage") {
     }, new Map());
     panel.classList.add("detail-history-panel");
     panel.innerHTML = `
-      <div class="detail-history-toolbar" role="tablist" aria-label="履歴フィルター">
-        ${DETAIL_HISTORY_FILTERS.map(([key, label]) => `<button class="${detailHistoryFilter === key ? "active" : ""}" data-history-filter="${key}" type="button">${label}</button>`).join("")}
-      </div>
+      <section class="detail-section"><h2>履歴</h2></section>
       ${records.length ? `<div class="detail-history-timeline">
         ${[...groups.entries()].map(([key, items]) => `
           <section class="detail-history-month">
@@ -3640,12 +3644,6 @@ function setupPhone(phone, initialTarget = "garage") {
     const list = phone.querySelector(".detail-parts-list");
     if (!list) return;
     const parts = partsForBike(bikeId);
-    const summary = {
-      total: parts.length,
-      action: parts.filter((part) => part.status !== "good").length,
-      service: parts.filter((part) => part.status === "needs_service").length,
-      good: parts.filter((part) => part.status === "good").length,
-    };
     const ordered = sortedPartsForView(parts);
     const groupHtml = (groupParts, title = "") => `
       <section class="parts-card-list">
@@ -3662,20 +3660,10 @@ function setupPhone(phone, initialTarget = "garage") {
         }).join("")
       : groupHtml(ordered);
     list.innerHTML = `
-      <div class="parts-topline is-production">
-        ${summary.service ? `<article class="parts-alert-card"><i data-lucide="circle-alert"></i><span><strong>\u8981\u6574\u5099\u304c ${summary.service}\u4ef6\u3042\u308a\u307e\u3059</strong><small>\u3053\u306e\u30d0\u30a4\u30af\u306e\u90e8\u54c1\u53f0\u5e33\u304b\u3089\u72b6\u614b\u3092\u78ba\u8a8d</small></span><i data-lucide="chevron-right"></i></article>` : ""}
-        <div class="parts-summary-grid four-up">
-          <article class="good"><i data-lucide="check-check"></i><span>\u6b63\u5e38</span><strong>${summary.good}</strong></article>
-          <article class="needs-check"><i data-lucide="eye"></i><span>\u8981\u78ba\u8a8d</span><strong>${parts.filter((part) => ["needs_check", "caution"].includes(part.status)).length}</strong></article>
-          <article class="replacement"><i data-lucide="circle-alert"></i><span>\u4ea4\u63db\u9593\u8fd1</span><strong>${parts.filter((part) => part.status === "replacement_candidate").length}</strong></article>
-          <article class="needs-service"><i data-lucide="circle-alert"></i><span>\u8981\u6574\u5099</span><strong>${summary.service}</strong></article>
-        </div>
-        <div class="parts-control-row">
-          <div class="parts-view-switch" role="tablist">${PART_VIEW_MODES.map(([value, label]) => `<button class="${partViewMode === value ? "active" : ""}" data-part-view="${value}" type="button">${label}</button>`).join("")}</div>
-          <button class="parts-manage-button js-parts-manage ${PART_MORE_VIEW_MODES.some(([value]) => partViewMode === value) ? "active" : ""}" type="button" aria-label="\u30d1\u30fc\u30c4\u7ba1\u7406"><i data-lucide="more-horizontal"></i></button>
-        </div>
-        ${partsEditMode ? `<div class="parts-edit-strip"><i data-lucide="grip-vertical"></i><span>\u7de8\u96c6\u30e2\u30fc\u30c9\u4e2d</span><button class="js-parts-edit-toggle" type="button">\u5b8c\u4e86</button></div>` : ""}
-      </div>
+      <section class="detail-section detail-parts-section">
+        <h2>パーツ一覧</h2>
+        ${partsEditMode ? `<div class="parts-edit-strip"><i data-lucide="grip-vertical"></i><span>編集モード中</span><button class="js-parts-edit-toggle" type="button">完了</button></div>` : ""}
+      </section>
       ${parts.length ? body : `<div class="empty-state compact-empty parts-empty"><i data-lucide="settings-2"></i><h3>\u30d1\u30fc\u30c4\u304c\u767b\u9332\u3055\u308c\u3066\u3044\u307e\u305b\u3093</h3><p>\u30c1\u30a7\u30fc\u30f3\u3084\u30bf\u30a4\u30e4\u3092\u767b\u9332\u3059\u308b\u3068\u72b6\u614b\u7ba1\u7406\u3067\u304d\u307e\u3059</p><button class="primary-action js-part-add" type="button">\u30d1\u30fc\u30c4\u3092\u8ffd\u52a0</button></div>`}
     `;
     window.lucide?.createIcons();
@@ -3940,12 +3928,18 @@ function setupPhone(phone, initialTarget = "garage") {
     screen.querySelector(".detail-bike-image").src = bike.image || EMPTY_BIKE_IMAGE;
     screen.querySelector(".detail-bike-image").alt = bikeName;
     screen.querySelector(".detail-bike-name").textContent = bikeName;
-    const detailDistanceText = optionalDistanceDisplay(bike.distance);
-    const [detailDistance, detailDistanceUnit] = detailDistanceText.split(" ");
-    screen.querySelector(".detail-bike-distance").innerHTML = detailDistanceUnit ? `${detailDistance} <small>${detailDistanceUnit}</small>` : detailDistanceText;
-    screen.querySelector(".detail-bike-hours").innerHTML = optionalHoursDisplay(bike.hours);
-    screen.querySelector(".detail-bike-next").textContent = optionalFallback(bike.next);
-    screen.querySelector(".detail-bike-next-sub").textContent = hasDisplayValue(bike.nextSub) ? formatDistanceText(bike.nextSub) : "未設定";
+    screen.querySelector(".detail-bike-role").textContent = optionalFallback(bike.role, "メインバイク");
+    screen.querySelector(".detail-bike-type").textContent = optionalFallback(bike.type, "Road");
+    const nextMaintenance = overviewNextMaintenance(key);
+    const nextLabel = key === "new-road" ? "チェーン洗浄・注油" : optionalFallback(bike.next);
+    const nextSub = hasDisplayValue(bike.nextSub) ? formatDistanceText(bike.nextSub).replace("あと ", "目安まであと") : "目安を確認";
+    screen.querySelector(".detail-bike-next").textContent = nextLabel;
+    screen.querySelector(".detail-bike-next-sub").textContent = nextSub;
+    const nextAction = screen.querySelector(".detail-next-action");
+    if (nextAction) {
+      nextAction.dataset.bikeId = key;
+      nextAction.dataset.itemId = nextMaintenance?.id || "";
+    }
     phone.querySelectorAll(".bike-showcase").forEach((card) => card.classList.toggle("selected", card.dataset.bike === key));
     renderComponents(key);
     renderBikeInfo(key);
@@ -4053,7 +4047,7 @@ function setupPhone(phone, initialTarget = "garage") {
     return [info.brand, info.model, info.year].filter(hasDisplayValue).join(" ");
   };
 
-  const renderBikeCard = (key, bike) => {
+  const renderBikeCard = (key, bike, index = 0) => {
     const maintenanceUi = bikeMaintenanceUi(key, bike);
     const chipTitle = compactMaintenanceTitle(bike.next);
     const chipLabel = maintenanceChipStatusCopy(maintenanceUi);
@@ -4061,7 +4055,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const maintenanceItem = bikeCardMaintenanceItem(key);
     return `
       <article class="bike-showcase nav-target" data-target="detail" data-bike="${key}">
-        <img src="${bike.image || EMPTY_BIKE_IMAGE}" alt="${displayBikeName(key, bike.name)}" />
+        <img src="${bike.image || EMPTY_BIKE_IMAGE}" alt="${displayBikeName(key, bike.name)}" decoding="async" ${index === 0 ? 'fetchpriority="high"' : 'loading="lazy" fetchpriority="low"'} />
         <div class="bike-showcase-body">
           <div class="bike-card-title">
             <div class="bike-card-title-copy">
@@ -4357,7 +4351,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const garage = phone.querySelector(".garage-section");
     if (!garage) return;
     phone.querySelectorAll(".garage-section .bike-showcase").forEach((card) => card.remove());
-    garage.insertAdjacentHTML("afterbegin", orderedBikeEntries().map(([key, bike], index) => renderBikeCard(key, bike)).join(""));
+    garage.insertAdjacentHTML("afterbegin", orderedBikeEntries().map(([key, bike], index) => renderBikeCard(key, bike, index)).join(""));
     renderHomeDashboard();
     setDetailBike(currentBikeId in bikes ? currentBikeId : bikeOrder.find((key) => bikes[key]));
     refreshBikeOptions();
@@ -4376,7 +4370,7 @@ function setupPhone(phone, initialTarget = "garage") {
     const bike = bikes[bikeId] || { name: "", type: "ロード", role: "サブバイク", distance: "", hours: "", image: "" };
     return `
       <div class="form-grid" data-bike-form="${mode}" data-bike-id="${bikeId}">
-        <label class="form-field"><span>バイク名</span><input name="name" value="${bike.name || ""}" placeholder="例：NEW ROAD PRO"></label>
+        <label class="form-field"><span>バイク名</span><input name="name" value="${bike.name || ""}" placeholder="例：Termac SL7"></label>
         ${mode === "add" ? `<label class="form-field"><span>種別</span><select name="type">${["ロード","グラベル","MTB","クロス","その他"].map((v) => `<option ${bike.type === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
         <label class="form-field"><span>役割</span><select name="role"><option ${bike.role === "メインバイク" ? "selected" : ""}>メインバイク</option><option ${bike.role !== "メインバイク" ? "selected" : ""}>サブバイク</option></select></label>
         <label class="form-field"><span>総走行距離</span><input name="distance" inputmode="decimal" value="${optionalNumberText(bike.distance)}" placeholder="未入力でも保存できます"></label>
@@ -5070,9 +5064,50 @@ function setupPhone(phone, initialTarget = "garage") {
     showToast("バイク情報を保存しました");
   };
 
+  const rideCheckWeatherLabel = (weather) => ({
+    rain: "雨",
+    wind: "強風",
+    sun: "晴れ",
+  }[weather] || "ライド");
+
+  const rideCheckRecommendationsByCriteria = (weather, selectedTags) => {
+    const scored = [];
+    const add = (label, score) => scored.push({ label, score });
+    if (weather === "rain") {
+      add("洗車", 3);
+      add("チェーン洗浄・注油", 3);
+      add("ブレーキ確認", 2);
+      add("タイヤ確認", 2);
+    }
+    if (weather === "wind") {
+      add("ホイール確認", 3);
+      add("ボルト緩み確認", 2);
+      add("ブレーキ確認", 2);
+    }
+    if (selectedTags.includes("泥")) {
+      add("洗車", 3);
+      add("駆動系洗浄", 3);
+      add("ブレーキ確認", 2);
+      add("異音確認", 2);
+    }
+    if (selectedTags.includes("砂利")) {
+      add("タイヤ傷確認", 3);
+      add("ブレーキ確認", 2);
+      add("異音確認", 2);
+    }
+    return [...scored.reduce((map, item) => {
+      const current = map.get(item.label);
+      if (!current || item.score > current.score) map.set(item.label, item);
+      return map;
+    }, new Map()).values()]
+      .filter((item) => item.score >= 2)
+      .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
+      .map((item) => item.label);
+  };
+
   const createRideCheckNotification = () => {
     const selectedTags = [...phone.querySelectorAll('[data-screen="entry"] .condition.active')].map((button) => button.textContent.trim());
-    const recommendations = [...new Set(selectedTags.flatMap((tag) => RIDE_CHECK_RECOMMENDATIONS[tag] || []))];
+    const recommendations = rideCheckRecommendationsByCriteria(entryState.weather, selectedTags);
     if (!recommendations.length) {
       showToast("ライドを保存しました");
       return;
@@ -5081,8 +5116,8 @@ function setupPhone(phone, initialTarget = "garage") {
       id: `ride-check-${Date.now()}`,
       type: "post_ride_check",
       target: "maintenance",
-      title: `${selectedTags[0]}走行後のチェック`,
-      body: `${recommendations.slice(0, 3).join("、")}をおすすめします。`,
+      title: `${rideCheckWeatherLabel(entryState.weather)}走行後のチェック`,
+      body: `${recommendations.join("、")}をおすすめします。`,
       time: "今",
       color: "blue",
       icon: "clipboard-check",
@@ -5543,9 +5578,9 @@ function setupPhone(phone, initialTarget = "garage") {
         <div class="ride-card-body">
           <div class="ride-title-row"><h3>${escapeHtml(ride.title)}</h3><span class="mini-pill bike-pill">${escapeHtml(bikes[ride.bikeId]?.name || "BIKE")}</span></div>
           <div class="ride-metrics">
-            <div><span>\u8ddd\u96e2</span><strong>${formatDistance(ride.distanceKm, unitSettings, 1)}</strong></div>
-            <div><span>\u6642\u9593</span><strong>${escapeHtml(rideDurationCompact(ride.duration))}</strong></div>
-            <div><span>\u7372\u5f97</span><strong>${formatNumber(ride.elevationM, 0)} m</strong></div>
+            <div><span>走行距離</span><strong>${formatDistance(ride.distanceKm, unitSettings, 1)}</strong></div>
+            <div><span>走行時間</span><strong>${escapeHtml(rideDurationCompact(ride.duration))}</strong></div>
+            <div><span>獲得標高</span><strong>${formatNumber(ride.elevationM, 0)} m</strong></div>
           </div>
           <div class="ride-tags">${tags.map((tag) => `<span class="${rideTagClass(ride, tag)}">${escapeHtml(tag)}</span>`).join("")}</div>
         </div>
@@ -6482,7 +6517,7 @@ function setupPhone(phone, initialTarget = "garage") {
       integration: ["Strava連携", `<div class="simple-copy"><h3>未連携</h3><p>Stravaとはまだ連携していません。</p></div>`],
       help: ["ヘルプ", `<div class="simple-copy"><p>ホームでバイク状態を確認</p><p>ライド履歴で走行記録を管理</p><p>整備で交換・点検を記録</p><p>維持費で費用を確認</p></div>`],
       rideInfo: ["ライドについて", `<div class="simple-copy"><p>距離・時間・天候・路面を記録して、バイクごとの走行状況を管理できます。</p><p>検索やフィルターで過去のライドを絞り込めます。記録は整備目安や走行距離の集計にも反映されます。</p></div>`],
-      costInfo: ["維持費について", `<div class="simple-copy"><p>1kmあたりの維持費は、表示対象の年間維持費を、そのバイクの総走行距離で割って計算します。全体表示では、対象バイクの費用合計を総走行距離合計で割ります。</p><p>現在の集計にはパーツ代、工賃、消耗品、工具、アクセサリーなどの維持費を含めます。購入価格は含めません。</p><p>将来の設定で「購入価格を含める / 含めない」を切り替えられるよう、購入価格は維持費とは別の扱いにしています。</p></div>`],
+      costInfo: ["維持費について", `<div class="simple-copy"><p>1kmあたりの維持費は、表示対象の年間維持費を、そのバイクの総走行距離で割って計算します。全体表示では、対象バイクの費用合計を総走行距離合計で割ります。</p><p>現在の集計にはパーツ代、工賃、消耗品、工具、アクセサリーなどの維持費を含めます。購入価格は含めません。</p><p>将来の設定で「購入価格を含める / 含めない」を切り替えられるよう、購入価格は維持費とは別の扱いにしています。</p><p>必要な機能：購入価格を維持費に含めるかどうかを切り替える設定。</p></div>`],
       maintenanceHelp: ["整備ステータス", `<div class="simple-copy maintenance-help-list"><p><strong class="maintenance-help-pill needs-service">要整備</strong><span>作業が必要そうな項目です。整備記録で次の目安に進みます。</span></p><p><strong class="maintenance-help-pill pending-check">確認</strong><span>まず状態を見る項目です。問題なければ確認OKで大丈夫です。</span></p><p><strong class="maintenance-help-pill snoozed">延期中</strong><span>指定した距離や日付まで、確認項目を控えめにします。</span></p></div>`],
     };
     const data = sheets[type];
@@ -6898,7 +6933,7 @@ function setupPhone(phone, initialTarget = "garage") {
     preferredBikeId = bikes[preferredBikeId] ? preferredBikeId : (bikeOrder.find((key) => bikes[key]) || "new-road");
     entryState.bikeId = entryState.bikeId && bikes[entryState.bikeId] ? entryState.bikeId : preferredBikeId;
     const label = phone.querySelector('[data-entry-display="bikeId"]');
-    if (label) label.textContent = bikes[entryState.bikeId]?.name || "NEW ROAD PRO";
+    if (label) label.textContent = bikes[entryState.bikeId]?.name || "Termac SL7";
   };
 
   const updateEntryChoiceDisplays = () => {

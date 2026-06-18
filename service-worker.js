@@ -1,4 +1,4 @@
-const CACHE_NAME = "bike-garage-v124";
+const CACHE_NAME = "bike-garage-v129";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,9 +9,7 @@ const APP_SHELL = [
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
-  "./assets/bikes/new-road-pro.png",
-  "./assets/bikes/aero-rs.png",
-  "./assets/bikes/climb-sl.png"
+  "./assets/bikes/new-road-pro.png"
 ];
 
 self.addEventListener("install", (event) => {

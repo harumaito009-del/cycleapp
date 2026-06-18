@@ -8,7 +8,7 @@ const {
 } = require("../api/strava/sync-utils");
 
 const bikes = {
-  "new-road": { name: "NEW ROAD PRO" },
+  "new-road": { name: "Termac SL7" },
   "aero-rs": { name: "AERO RS" },
 };
 const rideActivity = {

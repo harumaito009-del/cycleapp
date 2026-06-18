@@ -13,12 +13,12 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=131" />
+    <link rel="stylesheet" href="./styles.css?v=132" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="./capacitor-local-notifications.js?v=1" defer></script>
-    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
-    <script src="./script.js?v=123" defer></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" async onload="window.dispatchEvent(new Event('lucide-ready'))"></script>
+    <script src="./script.js?v=126" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -35,10 +35,10 @@
 
           <section class="garage-section">
             <article class="bike-showcase selected nav-target" data-target="detail" data-bike="new-road">
-              <img src="./assets/bikes/new-road-pro.png" alt="ロードバイク" />
+              <img src="./assets/bikes/new-road-pro.png" alt="ロードバイク" decoding="async" fetchpriority="high" />
               <div class="bike-showcase-body">
                 <div class="bike-card-title">
-                  <h3>NEW ROAD PRO</h3>
+                  <h3>Termac SL7</h3>
                   <span class="maintenance-chip status-blue"><i data-lucide="wrench"></i><span><small>チェーン</small><b><span class="maintenance-chip-prefix">整備まで</span>154km</b></span></span>
                 </div>
                 <div class="bike-support-stats">
@@ -50,7 +50,7 @@
             </article>
 
             <article class="bike-showcase nav-target" data-target="detail" data-bike="aero-rs">
-              <img src="./assets/bikes/aero-rs.png" alt="エアロロード" />
+              <img src="./assets/bikes/aero-rs.png" alt="エアロロード" loading="lazy" decoding="async" />
               <div class="bike-showcase-body">
                 <div class="bike-card-title">
                   <h3>AERO RS</h3>
@@ -65,7 +65,7 @@
             </article>
 
             <article class="bike-showcase nav-target" data-target="detail" data-bike="climb-sl">
-              <img src="./assets/bikes/climb-sl.png" alt="クライムバイク" />
+              <img src="./assets/bikes/climb-sl.png" alt="クライムバイク" loading="lazy" decoding="async" />
               <div class="bike-showcase-body">
                 <div class="bike-card-title">
                   <h3>CLIMB SL</h3>
@@ -117,24 +117,34 @@
             <button class="icon-button js-bike-actions" type="button" aria-label="その他"><i data-lucide="more-horizontal"></i></button>
           </header>
 
-          <article class="bike-detail-hero">
-            <img class="detail-bike-image" src="./assets/bikes/new-road-pro.png" alt="ロードバイク" />
+          <article class="hero-card bike-detail-hero">
+            <img class="detail-bike-image" src="./assets/bikes/new-road-pro.png" alt="ロードバイク" loading="lazy" decoding="async" />
+
+            <div class="hero-info bike-title-block">
+              <div>
+                <h2 class="bike-name detail-bike-name">Termac SL7</h2>
+                <div class="bike-meta detail-bike-pills"><span class="detail-bike-role">メインバイク</span><span class="detail-bike-type">Road</span></div>
+              </div>
+            </div>
           </article>
 
-          <section class="bike-title-block">
-            <div>
-              <h2 class="detail-bike-name">NEW ROAD PRO</h2>
+          <section class="detail-next-card">
+            <div class="detail-next-head">
+              <span>次にやること</span>
+              <em>優先</em>
             </div>
-          </section>
-
-          <section class="detail-stats">
-            <article><strong class="detail-bike-distance">5,246 <small>km</small></strong><span>総走行距離</span></article>
-            <article><strong class="detail-bike-hours">265 <small>h</small></strong><span>使用時間</span></article>
-            <article><strong class="blue detail-bike-next">チェーン注油</strong><span class="detail-bike-next-sub">あと 154 km</span></article>
+            <div class="detail-next-body">
+              <div>
+                <strong class="detail-bike-next">チェーン洗浄・注油</strong>
+                <p class="detail-bike-next-sub">目安まであと154km</p>
+              </div>
+              <button class="detail-next-action js-bike-maintenance-chip" data-bike-id="new-road" data-item-id="" type="button">記録する</button>
+            </div>
+            <div class="detail-next-progress" aria-hidden="true"><span></span></div>
           </section>
 
           <div class="detail-tabs">
-            <button class="active" data-detail-tab="overview">概要</button>
+            <button class="active" data-detail-tab="overview">状態</button>
             <button data-detail-tab="parts">パーツ</button>
             <button data-detail-tab="history">履歴</button>
           </div>
@@ -195,7 +205,7 @@
           </section>
 
           <section class="choice-list">
-            <button class="js-entry-choice" data-entry-choice="bikeId" type="button"><i data-lucide="bike"></i><div><h3>使用バイク</h3><p>このライドで使ったバイク</p></div><strong data-entry-display="bikeId">NEW ROAD PRO</strong><i data-lucide="chevron-right"></i></button>
+            <button class="js-entry-choice" data-entry-choice="bikeId" type="button"><i data-lucide="bike"></i><div><h3>使用バイク</h3><p>このライドで使ったバイク</p></div><strong data-entry-display="bikeId">Termac SL7</strong><i data-lucide="chevron-right"></i></button>
             <button class="js-entry-choice" data-entry-choice="weather" type="button"><i data-lucide="cloud-sun"></i><div><h3>天候</h3><p>タップして選択</p></div><strong data-entry-display="weather">晴れ</strong><i data-lucide="chevron-right"></i></button>
             <button class="js-entry-choice" data-entry-choice="road" type="button"><i data-lucide="route"></i><div><h3>路面</h3><p>砂利・泥を選択</p></div><strong data-entry-display="road">ドライ</strong><i data-lucide="chevron-right"></i></button>
           </section>
@@ -431,7 +441,7 @@
           <div class="filter-chip-group" data-filter-group="bike">
             <h3>バイク</h3>
             <button class="filter-chip active" data-value="all">すべて</button>
-            <button class="filter-chip" data-value="new-road">NEW ROAD PRO</button>
+            <button class="filter-chip" data-value="new-road">Termac SL7</button>
             <button class="filter-chip" data-value="aero-rs">AERO RS</button>
             <button class="filter-chip" data-value="climb-sl">CLIMB SL</button>
           </div>
@@ -504,7 +514,7 @@
             });
             return;
           }
-          navigator.serviceWorker.register("./service-worker.js?v=124").catch((error) => {
+          navigator.serviceWorker.register("./service-worker.js?v=129").catch((error) => {
             console.warn("Service worker registration failed:", error);
           });
         });
