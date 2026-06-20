@@ -10,15 +10,41 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Bike Garage" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <script>
+      // Resolve the saved theme before CSS is loaded to avoid a dark first frame.
+      (() => {
+        let mode = "garage-dark";
+        try {
+          mode = localStorage.getItem("bikeGarageTheme") || mode;
+        } catch (_) {}
+        const normalized = ({
+          "ダーク": "garage-dark",
+          "ライト": "calm-white",
+          dark: "garage-dark",
+          light: "calm-white",
+          system: "system",
+          "garage-dark": "garage-dark",
+          "calm-white": "calm-white"
+        })[mode] || "garage-dark";
+        const useLight = normalized === "calm-white"
+          || (normalized === "system" && window.matchMedia?.("(prefers-color-scheme: light)").matches);
+        const root = document.documentElement;
+        root.dataset.themeMode = normalized;
+        root.dataset.resolvedTheme = useLight ? "calm-white" : "garage-dark";
+        root.style.colorScheme = useLight ? "light" : "dark";
+        root.style.backgroundColor = useLight ? "#F8FAFC" : "#05070b";
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", useLight ? "#F7F6F2" : "#05070b");
+      })();
+    </script>
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=132" />
+    <link rel="stylesheet" href="./styles.css?v=152" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="./capacitor-local-notifications.js?v=1" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" async onload="window.dispatchEvent(new Event('lucide-ready'))"></script>
-    <script src="./script.js?v=126" defer></script>
+    <script src="./script.js?v=141" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -111,19 +137,20 @@
         </section>
 
         <section class="screen" data-screen="detail" aria-label="自転車詳細">
-          <header class="detail-header">
-            <button class="icon-button nav-target" data-target="garage" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
-            <span class="detail-header-spacer"></span>
-            <button class="icon-button js-bike-actions" type="button" aria-label="その他"><i data-lucide="more-horizontal"></i></button>
-          </header>
-
           <article class="hero-card bike-detail-hero">
-            <img class="detail-bike-image" src="./assets/bikes/new-road-pro.png" alt="ロードバイク" loading="lazy" decoding="async" />
+            <div class="bike-detail-photo">
+              <img class="detail-bike-image" src="./assets/bikes/new-road-pro.png" alt="ロードバイク" loading="lazy" decoding="async" />
+              <header class="detail-header">
+                <button class="icon-button nav-target" data-target="garage" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+                <span class="detail-header-spacer"></span>
+                <button class="icon-button js-bike-actions" type="button" aria-label="その他"><i data-lucide="more-horizontal"></i></button>
+              </header>
+            </div>
 
             <div class="hero-info bike-title-block">
               <div>
                 <h2 class="bike-name detail-bike-name">Termac SL7</h2>
-                <div class="bike-meta detail-bike-pills"><span class="detail-bike-role">メインバイク</span><span class="detail-bike-type">Road</span></div>
+                <div class="bike-meta detail-bike-pills"><span class="detail-bike-role">メインバイク</span><span class="detail-bike-type">ロード</span></div>
               </div>
             </div>
           </article>
@@ -255,14 +282,12 @@
         </section>
 
         <section class="screen" data-screen="settings" aria-label="設定">
-          <header class="detail-header">
-            <button class="icon-button nav-target" data-target="garage" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+          <header class="app-header">
             <h1>設定</h1>
-            <span></span>
           </header>
 
           <section class="settings-section">
-            <h2>基本設定</h2>
+            <h2>基本</h2>
             <div class="settings-list">
               <button class="settings-row" type="button" data-setting="bike-list"><i data-lucide="list"></i><div><h3>バイク管理</h3><p>ホーム表示の並び替え・カード編集</p></div><i data-lucide="chevron-right"></i></button>
               <button class="settings-row" type="button" data-setting="units"><i data-lucide="ruler"></i><div><h3>単位設定</h3><p>距離・重量・通貨の表示</p></div><strong class="settings-value">km / ¥</strong></button>
@@ -271,7 +296,7 @@
           </section>
 
           <section class="settings-section">
-            <h2>通知設定</h2>
+            <h2>通知</h2>
             <div class="settings-list">
               <button class="settings-row" type="button" data-notification-setting="maintenance"><i data-lucide="bell-ring"></i><div><h3>整備通知</h3><p>整備時期を通知</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
               <button class="settings-row" type="button" data-notification-setting="checkRequest"><i data-lucide="eye"></i><div><h3>確認依頼通知</h3><p>目安到達時に確認を促す</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
@@ -409,6 +434,7 @@
         </section>
 
         <nav class="bottom-nav" aria-label="メニュー">
+          <span class="nav-indicator" aria-hidden="true"><span class="nav-indicator-shape"></span></span>
           <button class="nav-button active" data-target="garage"><i data-lucide="house"></i><span>ホーム</span></button>
           <button class="nav-button" data-target="rides"><i data-lucide="bike"></i><span>ライド</span></button>
           <button class="nav-button" data-target="costs"><i data-lucide="receipt-japanese-yen"></i><span>維持費</span></button>

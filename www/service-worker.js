@@ -1,4 +1,4 @@
-const CACHE_NAME = "bike-garage-v129";
+const CACHE_NAME = "bike-garage-v146";
 const APP_SHELL = [
   "./",
   "./index.html",

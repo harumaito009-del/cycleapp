@@ -247,7 +247,8 @@ button { color: inherit; }
   box-shadow: 0 28px 90px rgba(0, 0, 0, 0.76);
 }
 
-.phone.theme-light {
+.phone.theme-light,
+html[data-resolved-theme="calm-white"] {
   color-scheme: light;
   --background: #F8FAFC;
   --surface: #F8FAFC;
@@ -328,7 +329,10 @@ button { color: inherit; }
   scrollbar-color: #293b4a transparent;
 }
 
-.screen.active { display: block; }
+.screen.active {
+  display: block;
+  touch-action: pan-y;
+}
 
 .screen[data-screen="detail"] {
   height: 100%;
@@ -6506,7 +6510,34 @@ input[readonly] {
   background: rgba(255,140,26,.12);
 }
 
+.screen.main-tab-swipe-page {
+  display: block;
+  z-index: 3;
+  background-color: var(--background);
+  pointer-events: none;
+  scrollbar-width: none;
+  transition: none;
+  will-change: transform;
+}
+.screen.main-tab-swipe-page::-webkit-scrollbar {
+  display: none;
+}
+.screen.main-tab-swipe-page.main-tab-swipe-animate {
+  transition: transform .28s cubic-bezier(.2, .82, .2, 1);
+}
+.phone.main-tab-page-swiping .ride-add-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .bottom-nav {
+  --nav-indicator-position: 0;
+  --nav-indicator-size: 56px;
+  --nav-indicator-rest-width: 83px;
+  --nav-indicator-translate: 13px;
+  --nav-indicator-shape-width: var(--nav-indicator-rest-width);
+  --nav-active-color: #121820;
+  --nav-indicator-background: #f2f4f7;
   position: absolute;
   left: 20px;
   right: 20px;
@@ -6525,12 +6556,45 @@ input[readonly] {
   backdrop-filter: blur(18px);
   isolation: isolate;
   overflow: hidden;
+  touch-action: none;
 }
-.bottom-nav::before {
-  content: none;
+.nav-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 7px;
+  left: 8px;
+  width: var(--nav-indicator-size);
+  height: var(--nav-indicator-size);
+  box-sizing: border-box;
+  transform: translate3d(var(--nav-indicator-translate), 0, 0);
+  transition: transform .3s cubic-bezier(.2, .82, .2, 1);
+  pointer-events: none;
+  will-change: transform;
+}
+.nav-indicator-shape {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--nav-indicator-shape-width);
+  box-sizing: border-box;
+  border: 1px solid rgba(214, 220, 228, .74);
+  border-radius: 999px;
+  background: var(--nav-indicator-background);
+  box-shadow: 0 5px 14px rgba(30, 45, 62, .10);
+  translate: -50% 0;
+  transition: width .3s cubic-bezier(.2, .82, .2, 1);
+  will-change: width;
+}
+.bottom-nav.is-dragging :where(.nav-indicator, .nav-indicator-shape) {
+  transition: none;
+}
+.bottom-nav.is-tap-switching :where(.nav-indicator, .nav-indicator-shape) {
+  transition: none;
 }
 .nav-button {
   position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   align-content: center;
@@ -6553,15 +6617,15 @@ input[readonly] {
   stroke-width: 1.75;
 }
 .nav-button.active {
-  color: #121820;
-  background: #f2f4f7;
+  color: var(--nav-active-color);
+  background: transparent;
 }
 .nav-button:focus-visible {
   outline: 0;
   box-shadow: none;
 }
 .nav-button[data-target="costs"] { color: #94a1b2; }
-.phone .nav-button[data-target="costs"].active { color: #121820; }
+.phone .nav-button[data-target="costs"].active { color: var(--nav-active-color); }
 .nav-button.active svg { fill: none; }
 
 .ride-add-fab {
@@ -6916,7 +6980,8 @@ input[readonly] {
 .screen.settings-subscreen {
   background: #f8fafc;
   color: #101318;
-  padding-top: 22px;
+  padding-top: 30px;
+  padding-top: max(30px, calc(env(safe-area-inset-top) + 10px));
 }
 .screen.settings-subscreen .detail-header {
   display: grid;
@@ -6943,27 +7008,6 @@ input[readonly] {
 }
 .settings-fullscreen-sheet {
   width: 100%;
-}
-.screen[data-screen="settings"] .detail-header {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  gap: 0;
-  min-height: 48px;
-  margin: 0 0 18px;
-  padding: 0;
-}
-.screen[data-screen="settings"] .detail-header h1 {
-  color: #101318;
-  font-size: 24px;
-  line-height: 1.1;
-  letter-spacing: -.04em;
-  text-align: center;
-}
-.screen[data-screen="settings"] .icon-button {
-  color: #667085;
-  background: #ffffff;
-  border-color: #e7ebf0;
 }
 .screen[data-screen="settings"] .settings-section {
   padding: 0;
@@ -8734,7 +8778,7 @@ input[readonly] {
   --rideMockLine: #d4dde8;
   --rideMockSoftLine: #e1e7ef;
   --rideMockSurface: #ffffff;
-  --rideMockPage: #eef3f8;
+  --rideMockPage: var(--background);
   background: var(--rideMockPage);
   color: var(--rideMockText);
   padding-top: 28px;
@@ -9110,8 +9154,9 @@ input[readonly] {
 }
 
 .phone[data-active-screen="rides"] .nav-button.active {
-  background: #e9eef5;
-  box-shadow: inset 0 0 0 1px rgba(209, 216, 226, .82);
+  color: var(--nav-active-color);
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Detail screen photo header */
@@ -9131,14 +9176,16 @@ input[readonly] {
   --detail-control-size: 40px;
   --detail-header-x: 18px;
   --detail-header-y: 12px;
-  position: relative;
-  z-index: 2;
+  position: absolute;
+  z-index: 3;
+  inset: 0 0 auto;
   height: calc(64px + env(safe-area-inset-top));
   padding: calc(var(--detail-header-y) + env(safe-area-inset-top)) var(--detail-header-x) 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  background: #f8fafc;
+  background: transparent;
+  pointer-events: none;
 }
 .screen[data-screen="detail"] .detail-header .icon-button {
   width: 40px;
@@ -9149,20 +9196,32 @@ input[readonly] {
   color: #101828;
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
   filter: none;
+  pointer-events: auto;
 }
 .screen[data-screen="detail"] .bike-detail-hero {
   aspect-ratio: auto;
   width: auto;
   height: auto;
-  margin: 0 -16px;
-  overflow: hidden;
+  margin: 0 -16px 18px;
+  overflow: visible;
   border-radius: 0;
-  background: #fff;
-  box-shadow: 0 12px 26px rgba(15,23,42,.08);
+  background: transparent;
+  box-shadow: none;
+}
+.screen[data-screen="detail"] .bike-detail-photo {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 0 0 24px 24px;
+  background: #dfe5ec;
+}
+.phone.theme-light .screen[data-screen="detail"] .detail-header,
+.phone.theme-calm-white .screen[data-screen="detail"] .detail-header {
+  background: transparent;
 }
 .screen[data-screen="detail"] .bike-detail-hero img {
   display: block;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 4 / 3;
   width: 100%;
   height: auto;
   object-fit: cover;
@@ -9170,8 +9229,13 @@ input[readonly] {
   filter: none;
 }
 .screen[data-screen="detail"] .bike-title-block {
-  margin: 0;
+  position: relative;
+  z-index: 2;
+  margin: 12px 16px 0;
   padding: 20px 20px 22px;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, .10);
 }
 .screen[data-screen="detail"] .bike-title-block h2 {
   color: var(--detail-text);
@@ -9180,16 +9244,16 @@ input[readonly] {
   line-height: 1.08;
   letter-spacing: -0.04em;
 }
-.detail-bike-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.detail-bike-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .detail-bike-pills span {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #64748b;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.25;
+  padding: 6px 10px;
+  border: 1px solid #e1e7ef;
+  border-radius: 999px;
+  background: #f3f6fa;
+  color: #475467;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
 }
 .detail-next-card {
   display: grid;
@@ -9372,3 +9436,329 @@ input[readonly] {
 .screen[data-screen="detail"] .detail-history-kicker { color: var(--detail-subtle); }
 .screen[data-screen="detail"] .detail-history-tags span { border-color: #eef2f6; color: var(--detail-subtle); }
 .screen[data-screen="detail"] .detail-history-amount { color: var(--detail-text); }
+
+/* Settings: one monochrome interaction language across top-level rows and their sheets. */
+.screen[data-screen="settings"] .settings-row,
+.screen.settings-subscreen .settings-row,
+.settings-modal button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.screen[data-screen="settings"] .settings-row:focus-visible,
+.screen.settings-subscreen .settings-row:focus-visible,
+.screen.settings-subscreen button:focus-visible,
+.settings-modal button:focus-visible,
+.settings-modal input:focus-visible,
+.settings-modal select:focus-visible {
+  outline: 2px solid #101828;
+  outline-offset: 2px;
+}
+
+.screen.settings-subscreen .settings-preview-list .settings-row,
+.screen.settings-subscreen .unit-history-toggle {
+  background: #fff;
+  color: #101318;
+}
+
+.screen.settings-subscreen .settings-preview-list .settings-row:active,
+.screen.settings-subscreen .settings-preview-list .settings-row.touched,
+.screen.settings-subscreen .unit-history-toggle:active {
+  background: #f2f4f7;
+  border-color: #e7ebf0;
+}
+
+.screen.settings-subscreen .settings-preview-list .settings-row > svg:first-child,
+.screen.settings-subscreen .unit-history-toggle > svg:first-child {
+  border-color: #e7ebf0;
+  background: #f2f4f7;
+  color: #101828;
+  stroke-width: 2;
+}
+
+.screen.settings-subscreen .settings-preview-list .settings-row > svg:last-child,
+.screen.settings-subscreen .settings-row-action svg {
+  color: #667085;
+}
+
+.screen.settings-subscreen .toggle-switch {
+  background: #d0d5dd;
+  box-shadow: none;
+}
+
+.screen.settings-subscreen .toggle-switch.active {
+  background: #101828;
+}
+
+.settings-modal {
+  border-top: 1px solid #e7ebf0;
+  background: #f8fafc;
+  color: #101318;
+  box-shadow: 0 -28px 80px rgba(16, 24, 40, .2);
+}
+
+.settings-modal .sheet-header h2,
+.settings-modal .simple-copy h3,
+.settings-modal .strava-status-card h3,
+.settings-modal .strava-gear-map h3 {
+  color: #101318;
+}
+
+.settings-modal .sheet-header .icon-button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #e7ebf0;
+  border-radius: 14px;
+  background: #fff;
+  color: #101828;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, .05);
+}
+
+.settings-modal .sheet-header .icon-button:active {
+  background: #eaecf0;
+  transform: scale(.96);
+}
+
+.settings-modal .primary-action,
+.settings-modal .bike-edit-photo-button {
+  min-height: 48px;
+  border: 1px solid #101828;
+  border-radius: 16px;
+  background: #101828;
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(16, 24, 40, .14);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.settings-modal .primary-action:active,
+.settings-modal .bike-edit-photo-button:active {
+  background: #344054;
+  transform: translateY(1px);
+}
+
+.settings-modal .primary-action svg,
+.settings-modal .danger-action svg {
+  width: 18px;
+  height: 18px;
+  color: currentColor;
+}
+
+.settings-modal .caution-action,
+.settings-modal .danger-action {
+  min-height: 48px;
+  border: 1px solid #d0d5dd;
+  border-radius: 16px;
+  background: #fff;
+  color: #344054;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.settings-modal .danger-action {
+  border-color: #101828;
+  color: #101828;
+}
+
+.settings-modal .danger-action:active,
+.settings-modal .caution-action:active {
+  background: #eaecf0;
+}
+
+.settings-modal .form-field span,
+.settings-modal .simple-copy,
+.settings-modal .strava-status-card p,
+.settings-modal .strava-sync-summary span {
+  color: #667085;
+}
+
+.settings-modal .form-field input,
+.settings-modal .form-field select,
+.settings-modal .form-field textarea {
+  border: 1px solid #d0d5dd;
+  border-radius: 14px;
+  background: #fff;
+  color: #101318;
+}
+
+.settings-modal .strava-status-card,
+.settings-modal .strava-sync-summary article,
+.settings-modal .backup-sheet [data-backup-stats] {
+  border-color: #e7ebf0;
+  background: #fff;
+  color: #101318;
+  box-shadow: 0 6px 18px rgba(16, 24, 40, .04);
+}
+
+.settings-modal .strava-status-card > svg,
+.settings-modal .strava-status-card.connected > svg {
+  color: #101828;
+}
+
+.settings-modal .unit-sheet-option {
+  background: #fff;
+  color: #101318;
+}
+
+.settings-modal .unit-sheet-option:active,
+.settings-modal .unit-sheet-option.active {
+  background: #f2f4f7;
+}
+
+.settings-modal .settings-radio {
+  border-color: #98a2b3;
+}
+
+.settings-modal .settings-radio.active {
+  border-color: #101828;
+}
+
+.settings-modal .settings-radio.active::after {
+  background: #101828;
+}
+
+/* Settings sizing: consistent controls that can still grow for translated copy. */
+.screen[data-screen="settings"] .settings-row,
+.screen.settings-subscreen .settings-preview-list .settings-row {
+  min-height: 64px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.screen[data-screen="settings-bike-management"] .settings-preview-list .settings-row,
+.screen[data-screen="settings-theme"] .settings-preview-list .settings-row,
+.screen[data-screen="settings-units"] .unit-compact-row {
+  min-height: 64px;
+}
+
+.screen[data-screen="settings-units"] .unit-history-toggle {
+  min-height: 72px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.screen[data-screen="settings"] .settings-row > div,
+.screen.settings-subscreen .settings-row > div,
+.settings-modal .unit-sheet-option > span {
+  min-width: 0;
+}
+
+.screen[data-screen="settings"] .settings-row h3,
+.screen.settings-subscreen .settings-row h3 {
+  line-height: 1.25;
+}
+
+.screen[data-screen="settings"] .settings-row p,
+.screen.settings-subscreen .settings-row p {
+  line-height: 1.35;
+}
+
+.screen.settings-subscreen .detail-header {
+  grid-template-columns: 40px minmax(0, 1fr) 40px;
+  min-height: 44px;
+}
+
+.screen.settings-subscreen .detail-header .icon-button {
+  width: 40px;
+  height: 40px;
+  flex-basis: 40px;
+}
+
+.bike-edit-photo-button,
+.bike-edit-save,
+.settings-modal .primary-action,
+.settings-modal .caution-action,
+.settings-modal .danger-action {
+  min-height: 48px;
+  height: auto;
+  padding-top: 11px;
+  padding-bottom: 11px;
+  line-height: 1.25;
+}
+
+.bike-edit-field input,
+.settings-modal .form-field input,
+.settings-modal .form-field select {
+  min-height: 46px;
+}
+
+.settings-modal .sheet-header {
+  min-height: 44px;
+}
+
+.unit-picker-bottom-sheet {
+  max-height: min(70dvh, 520px);
+}
+
+.unit-sheet-list {
+  max-height: min(52dvh, 320px);
+}
+
+.settings-modal .unit-sheet-option {
+  min-height: 64px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.settings-modal .strava-status-card {
+  min-height: 72px;
+}
+
+.settings-modal .strava-sync-summary article {
+  min-height: 68px;
+}
+
+@media (max-height: 700px) {
+  .screen[data-screen="settings"] .settings-row,
+  .screen.settings-subscreen .settings-preview-list .settings-row {
+    min-height: 60px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .unit-picker-bottom-sheet {
+    max-height: 78dvh;
+  }
+
+  .unit-sheet-list {
+    max-height: 58dvh;
+  }
+}
+
+/* Keep the primary tab titles on one shared vertical rhythm. */
+.screen[data-screen="garage"],
+.screen[data-screen="rides"],
+.screen[data-screen="costs"],
+.screen[data-screen="settings"] {
+  padding-top: 28px;
+  padding-top: max(28px, calc(env(safe-area-inset-top) + 10px));
+}
+
+.screen[data-screen="garage"] .app-header,
+.screen[data-screen="rides"] .app-header,
+.screen[data-screen="costs"] .app-header,
+.screen[data-screen="settings"] .app-header {
+  min-height: 44px;
+  align-items: center;
+}
+
+.screen[data-screen="garage"] .app-header h1,
+.screen[data-screen="rides"] .app-header h1,
+.screen[data-screen="costs"] .app-header h1,
+.screen[data-screen="settings"] .app-header h1 {
+  font-size: 24px;
+  line-height: 1.1;
+}
+
+.screen[data-screen="costs"] .app-header {
+  margin: 0;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator,
+  .nav-indicator-shape,
+  .screen.main-tab-swipe-page.main-tab-swipe-animate {
+    transition: none;
+  }
+}
