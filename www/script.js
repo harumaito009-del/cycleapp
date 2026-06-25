@@ -760,6 +760,7 @@ function setupPhone(phone, initialTarget = "garage") {
   const mainNavIndicator = bottomNav?.querySelector(".nav-indicator");
   const mainNavIndicatorShape = mainNavIndicator?.querySelector(".nav-indicator-shape");
   const MAIN_TAB_ORDER = navButtons.map((button) => button.dataset.target).filter(Boolean);
+  const mainTabScreens = new Map(MAIN_TAB_ORDER.map((target) => [target, phone.querySelector(`[data-screen="${target}"]`)]));
   let currentBikeId = "new-road";
   let toastTimer;
   let themeMode = normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
@@ -768,9 +769,11 @@ function setupPhone(phone, initialTarget = "garage") {
   let mainTabSwipe = null;
   let mainTabTransitionTimer = null;
   let mainTabTransitionComplete = null;
+  let mainTabHistoryTimer = null;
   let mainNavIndicatorAnimation = null;
   let mainNavIndicatorSettleTimer = null;
   let suppressMainTabClickUntil = 0;
+  let suppressMainTabClickTarget = null;
   let unitSettings = loadUnitSettings();
   let rideSortMode = "newest";
   let preferredBikeId = localStorage.getItem(PREFERRED_BIKE_KEY) || "new-road";
@@ -2162,19 +2165,20 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const mainNavIndicatorMetrics = () => {
-    if (!mainNavIndicator || !MAIN_TAB_ORDER.length) return { baseWidth: 1, circleWidth: 1 };
+    if (!mainNavIndicator || !MAIN_TAB_ORDER.length) return { baseWidth: 1, circleWidth: 1, reducedMotion: false };
     const circleWidth = Math.max(1, parseFloat(getComputedStyle(mainNavIndicator).width));
     const baseWidth = Math.max(circleWidth, navButtons[0]?.getBoundingClientRect().width || circleWidth);
-    return { baseWidth, circleWidth };
+    const reducedMotion = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+    return { baseWidth, circleWidth, reducedMotion };
   };
 
-  const mainNavIndicatorShapeWidth = (position, baseWidth, circleWidth) => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return baseWidth;
+  const mainNavIndicatorShapeWidth = (position, baseWidth, circleWidth, reducedMotion = false) => {
+    if (reducedMotion) return baseWidth;
     const distanceFromTab = Math.abs(position - Math.round(position));
     return baseWidth - (baseWidth - circleWidth) * Math.sin(Math.PI * distanceFromTab);
   };
 
-  const setMainNavPosition = (position, { dragging = false, preview = false } = {}) => {
+  const setMainNavPosition = (position, { dragging = false, preview = false, metrics = null } = {}) => {
     if (!bottomNav || !MAIN_TAB_ORDER.length) return;
     const boundedPosition = Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, Number(position) || 0));
     const wasDragging = bottomNav.classList.contains("is-dragging");
@@ -2189,9 +2193,9 @@ function setupPhone(phone, initialTarget = "garage") {
       clearTimeout(mainNavIndicatorSettleTimer);
       mainNavIndicatorSettleTimer = setTimeout(clearMainNavIndicatorSettle, 320);
     }
-    const { baseWidth, circleWidth } = mainNavIndicatorMetrics();
+    const { baseWidth, circleWidth, reducedMotion } = metrics || mainNavIndicatorMetrics();
     const indicatorTranslate = boundedPosition * baseWidth + (baseWidth - circleWidth) / 2;
-    const shapeWidth = dragging ? mainNavIndicatorShapeWidth(boundedPosition, baseWidth, circleWidth) : baseWidth;
+    const shapeWidth = dragging ? mainNavIndicatorShapeWidth(boundedPosition, baseWidth, circleWidth, reducedMotion) : baseWidth;
     bottomNav.style.setProperty("--nav-indicator-position", boundedPosition.toFixed(3));
     bottomNav.style.setProperty("--nav-indicator-rest-width", `${baseWidth.toFixed(3)}px`);
     bottomNav.style.setProperty("--nav-indicator-translate", `${indicatorTranslate.toFixed(3)}px`);
@@ -2212,8 +2216,9 @@ function setupPhone(phone, initialTarget = "garage") {
     mainTabTransitionTimer = null;
     mainTabTransitionComplete = null;
     phone.classList.remove("main-tab-page-swiping");
+    phone.style.removeProperty("--main-tab-settle-duration");
     MAIN_TAB_ORDER.forEach((target) => {
-      const screen = phone.querySelector(`[data-screen="${target}"]`);
+      const screen = mainTabScreens.get(target);
       if (!screen) return;
       screen.classList.remove("main-tab-swipe-page", "main-tab-swipe-animate");
       screen.style.removeProperty("transform");
@@ -2227,14 +2232,22 @@ function setupPhone(phone, initialTarget = "garage") {
     onComplete();
   };
 
+  const scheduleMainTabHistorySync = (target) => {
+    clearTimeout(mainTabHistoryTimer);
+    mainTabHistoryTimer = setTimeout(() => {
+      mainTabHistoryTimer = null;
+      syncBrowserHistory(target);
+    }, 220);
+  };
+
   const updateMainTabPageMotion = (swipe, dx) => {
     if (swipe.source !== "screen") return;
-    const width = Math.max(1, phone.clientWidth);
+    const width = swipe.pageWidth;
     const direction = dx < 0 ? 1 : -1;
     const neighborIndex = swipe.startIndex + direction;
     const hasNeighbor = neighborIndex >= 0 && neighborIndex < MAIN_TAB_ORDER.length;
-    const currentScreen = swipe.currentScreen || phone.querySelector(`[data-screen="${MAIN_TAB_ORDER[swipe.startIndex]}"]`);
-    const neighborScreen = hasNeighbor ? phone.querySelector(`[data-screen="${MAIN_TAB_ORDER[neighborIndex]}"]`) : null;
+    const currentScreen = swipe.currentScreen || mainTabScreens.get(MAIN_TAB_ORDER[swipe.startIndex]);
+    const neighborScreen = hasNeighbor ? mainTabScreens.get(MAIN_TAB_ORDER[neighborIndex]) : null;
     if (!currentScreen) return;
 
     if (swipe.neighborScreen && swipe.neighborScreen !== neighborScreen) {
@@ -2257,9 +2270,11 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const animateMainTabPageSettle = (swipe, targetIndex, onComplete) => {
     if (swipe.source !== "screen" || !swipe.currentScreen) return false;
-    const width = Math.max(1, phone.clientWidth);
+    const width = swipe.pageWidth;
     const direction = targetIndex - swipe.startIndex;
     const completesSwitch = direction !== 0 && swipe.neighborScreen && swipe.neighborTarget === MAIN_TAB_ORDER[targetIndex];
+    const settleDuration = swipe.releaseVelocity >= 1.2 ? 120 : swipe.releaseVelocity >= .7 ? 180 : 280;
+    phone.style.setProperty("--main-tab-settle-duration", `${settleDuration}ms`);
     swipe.currentScreen.classList.add("main-tab-swipe-animate");
     swipe.neighborScreen?.classList.add("main-tab-swipe-animate");
     void swipe.currentScreen.offsetWidth;
@@ -2269,7 +2284,7 @@ function setupPhone(phone, initialTarget = "garage") {
       swipe.neighborScreen.style.transform = `translate3d(${restingX}px, 0, 0)`;
     }
     mainTabTransitionComplete = onComplete;
-    mainTabTransitionTimer = setTimeout(completeMainTabPageTransition, 290);
+    mainTabTransitionTimer = setTimeout(completeMainTabPageTransition, settleDuration + 10);
     return true;
   };
 
@@ -2286,6 +2301,8 @@ function setupPhone(phone, initialTarget = "garage") {
     const startIndex = Math.max(0, MAIN_TAB_ORDER.indexOf(activeScreenTarget));
     const navRect = bottomNav.getBoundingClientRect();
     const cellWidth = Math.max(1, (navRect.width - 16) / MAIN_TAB_ORDER.length);
+    const pageWidth = Math.max(1, phone.clientWidth);
+    const navMetrics = mainNavIndicatorMetrics();
     const initialPosition = startedOnNav
       ? Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, (event.clientX - navRect.left - 8) / cellWidth - .5))
       : startIndex;
@@ -2294,21 +2311,31 @@ function setupPhone(phone, initialTarget = "garage") {
       source: startedOnNav ? "nav" : "screen",
       startX: event.clientX,
       startY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
       startIndex,
       initialPosition,
       position: initialPosition,
       cellWidth,
+      pageWidth,
+      navMetrics,
+      previewIndex: startIndex,
       horizontal: false,
       moved: false,
       startedAt: performance.now(),
+      startTarget: event.target instanceof Element ? event.target : null,
     };
     return true;
   };
 
   const updateMainTabSwipe = (event) => {
     if (!mainTabSwipe || mainTabSwipe.pointerId !== event.pointerId) return;
-    const dx = event.clientX - mainTabSwipe.startX;
-    const dy = event.clientY - mainTabSwipe.startY;
+    const coalescedEvents = event.getCoalescedEvents?.();
+    const latestEvent = coalescedEvents?.length ? coalescedEvents[coalescedEvents.length - 1] : event;
+    const dx = latestEvent.clientX - mainTabSwipe.startX;
+    const dy = latestEvent.clientY - mainTabSwipe.startY;
+    mainTabSwipe.lastX = latestEvent.clientX;
+    mainTabSwipe.lastY = latestEvent.clientY;
     if (!mainTabSwipe.horizontal) {
       if (Math.hypot(dx, dy) < 7) return;
       if (Math.abs(dy) > Math.abs(dx) * 1.05) {
@@ -2323,9 +2350,12 @@ function setupPhone(phone, initialTarget = "garage") {
     event.preventDefault();
     const rawPosition = mainTabSwipe.source === "nav"
       ? mainTabSwipe.initialPosition + dx / mainTabSwipe.cellWidth
-      : mainTabSwipe.startIndex - dx / Math.max(1, phone.clientWidth);
+      : mainTabSwipe.startIndex - dx / mainTabSwipe.pageWidth;
     mainTabSwipe.position = Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, rawPosition));
-    setMainNavPosition(mainTabSwipe.position, { dragging: true, preview: true });
+    const previewIndex = Math.round(mainTabSwipe.position);
+    const previewChanged = previewIndex !== mainTabSwipe.previewIndex;
+    mainTabSwipe.previewIndex = previewIndex;
+    setMainNavPosition(mainTabSwipe.position, { dragging: true, preview: previewChanged, metrics: mainTabSwipe.navMetrics });
     updateMainTabPageMotion(mainTabSwipe, dx);
   };
 
@@ -2334,6 +2364,24 @@ function setupPhone(phone, initialTarget = "garage") {
     const swipe = mainTabSwipe;
     mainTabSwipe = null;
     phone.releasePointerCapture?.(event.pointerId);
+    if (event.type === "pointerup" && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+      swipe.lastX = event.clientX;
+      swipe.lastY = event.clientY;
+    }
+    if (!cancelled && !swipe.horizontal) {
+      const finalDx = swipe.lastX - swipe.startX;
+      const finalDy = swipe.lastY - swipe.startY;
+      if (Math.hypot(finalDx, finalDy) >= 7 && Math.abs(finalDy) <= Math.abs(finalDx) * 1.05) {
+        swipe.horizontal = true;
+        swipe.moved = true;
+        const rawPosition = swipe.source === "nav"
+          ? swipe.initialPosition + finalDx / swipe.cellWidth
+          : swipe.startIndex - finalDx / swipe.pageWidth;
+        swipe.position = Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, rawPosition));
+        setMainNavPosition(swipe.position, { dragging: true, preview: true, metrics: swipe.navMetrics });
+        updateMainTabPageMotion(swipe, finalDx);
+      }
+    }
     if (!swipe.horizontal || !swipe.moved) {
       settleMainNav();
       return false;
@@ -2343,23 +2391,33 @@ function setupPhone(phone, initialTarget = "garage") {
     if (!cancelled && swipe.source === "nav") {
       targetIndex = Math.round(swipe.position);
     } else if (!cancelled) {
-      const dx = event.clientX - swipe.startX;
+      const dx = swipe.lastX - swipe.startX;
       const elapsed = Math.max(1, performance.now() - swipe.startedAt);
-      const crossedDistance = Math.abs(dx) >= Math.min(54, phone.clientWidth * .14);
-      const hasFlickVelocity = Math.abs(dx / elapsed) >= .42 && Math.abs(dx) >= 16;
+      swipe.releaseVelocity = Math.abs(dx / elapsed);
+      const crossedDistance = Math.abs(dx) >= Math.min(54, swipe.pageWidth * .14);
+      const hasFlickVelocity = swipe.releaseVelocity >= .42 && Math.abs(dx) >= 16;
       if (crossedDistance || hasFlickVelocity) targetIndex = swipe.startIndex + (dx < 0 ? 1 : -1);
     }
     targetIndex = Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, targetIndex));
     const target = MAIN_TAB_ORDER[targetIndex];
     suppressMainTabClickUntil = performance.now() + (swipe.source === "screen" ? 700 : 450);
-    if (target === "costs") setCostView("all");
+    suppressMainTabClickTarget = swipe.startTarget;
+    if (target === "costs" && costViewFilter !== "all") setCostView("all");
     if (swipe.source === "screen") {
       setMainNavButtonState(target);
       setMainNavPosition(targetIndex);
-      if (animateMainTabPageSettle(swipe, targetIndex, () => {
-        if (target !== activeScreenTarget) setActiveScreen(target, { skipMainNavAnimation: true });
-        else settleMainNav();
-      })) return true;
+      if (target !== activeScreenTarget) {
+        setActiveScreen(target, {
+          skipMainNavAnimation: true,
+          preserveMainTabPageMotion: true,
+          updateHistory: false,
+          skipMainNavSettle: true,
+          skipSheetClose: true,
+          skipScreenScrollReset: true,
+        });
+        scheduleMainTabHistorySync(target);
+      }
+      if (animateMainTabPageSettle(swipe, targetIndex, () => settleMainNav(target))) return true;
     }
     if (target !== activeScreenTarget) setActiveScreen(target, { skipMainNavAnimation: true });
     else settleMainNav();
@@ -2367,8 +2425,23 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const setActiveScreen = (target, options = {}) => {
-    clearMainTabPageMotion();
-    const { track = true, updateHistory = true, replaceHistory = false, keepEntryState = false, skipEntryConfirm = false, skipMainNavAnimation = false } = options;
+    const {
+      track = true,
+      updateHistory = true,
+      replaceHistory = false,
+      keepEntryState = false,
+      skipEntryConfirm = false,
+      skipMainNavAnimation = false,
+      preserveMainTabPageMotion = false,
+      skipMainNavSettle = false,
+      skipSheetClose = false,
+      skipScreenScrollReset = false,
+    } = options;
+    if (updateHistory && mainTabHistoryTimer) {
+      clearTimeout(mainTabHistoryTimer);
+      mainTabHistoryTimer = null;
+    }
+    if (!preserveMainTabPageMotion) clearMainTabPageMotion();
     const nextScreen = phone.querySelector(`[data-screen="${target}"]`);
     if (!nextScreen) return;
     const previousMainNavTarget = mainNavTargetForScreen(activeScreenTarget);
@@ -2402,12 +2475,12 @@ function setupPhone(phone, initialTarget = "garage") {
     if (target === "settings-part-cycles") renderSettingsPartCyclesScreen();
     if (target === "settings-units") renderSettingsUnitsScreen();
     if (target === "settings-theme") renderSettingsThemeScreen();
-    closeAllSheets();
+    if (!skipSheetClose) closeAllSheets();
     [...phone.querySelectorAll(".screen")].forEach((screen) => {
       screen.classList.toggle("active", screen === nextScreen);
-      if (screen === nextScreen) screen.scrollTop = 0;
+      if (screen === nextScreen && !skipScreenScrollReset) screen.scrollTop = 0;
     });
-    settleMainNav(target);
+    if (!skipMainNavSettle) settleMainNav(target);
     if (mainNavTapMotion) animateMainNavIndicator(mainNavTapMotion, MAIN_TAB_ORDER.indexOf(nextMainNavTarget));
     if (updateHistory) syncBrowserHistory(target, replaceHistory);
   };
@@ -3441,8 +3514,8 @@ function setupPhone(phone, initialTarget = "garage") {
     return year && month ? `${year}年${Number(month)}月` : "日付未設定";
   };
   const detailHistoryDayLabel = (date) => {
-    const [, month, day] = String(date || "").split("-");
-    return month && day ? `${Number(month)}/${Number(day)}` : "--";
+    const [, , day] = String(date || "").split("-");
+    return day ? `${Number(day)}` : "--";
   };
   const detailHistorySnippet = (text, limit = 54) => {
     const value = String(text || "").replace(/\s+/g, " ").trim();
@@ -3547,14 +3620,17 @@ function setupPhone(phone, initialTarget = "garage") {
     return `
       <button class="detail-history-card ${meta.className}" data-history-id="${escapeHtml(item.id)}" type="button">
         <time datetime="${escapeHtml(item.date)}"><b>${detailHistoryDayLabel(item.date)}</b><span>${formatDisplayDate(item.date, unitSettings.dateFormat)}</span></time>
-        <span class="detail-history-icon"><i data-lucide="${meta.icon}"></i></span>
         <span class="detail-history-body">
-          <span class="detail-history-kicker">${meta.label}</span>
-          <strong>${escapeHtml(item.title)}</strong>
+          <span class="detail-history-title-row">
+            <strong>${escapeHtml(item.title)}</strong>
+            <span class="detail-history-side">
+              <span class="detail-history-kicker">${meta.label}</span>
+              ${item.amount > 0 ? `<span class="detail-history-amount">${formatCurrency(item.amount, unitSettings)}</span>` : ""}
+            </span>
+          </span>
           <em>${escapeHtml(detailHistorySnippet(item.description || item.detail || ""))}</em>
           ${item.tags?.length ? `<span class="detail-history-tags">${detailHistoryTagsHtml(item.tags)}</span>` : ""}
         </span>
-        ${item.amount > 0 ? `<span class="detail-history-amount">${formatCurrency(item.amount, unitSettings)}</span>` : ""}
       </button>
     `;
   };
@@ -3572,11 +3648,17 @@ function setupPhone(phone, initialTarget = "garage") {
     }, new Map());
     panel.classList.add("detail-history-panel");
     panel.innerHTML = `
-      <section class="detail-section"><h2>履歴</h2></section>
       ${records.length ? `<div class="detail-history-timeline">
+        <div class="detail-history-head">
+          <h2>履歴</h2>
+          <span>全${records.length}件</span>
+        </div>
         ${[...groups.entries()].map(([key, items]) => `
           <section class="detail-history-month">
-            <h3>${detailHistoryMonthLabel(key)}</h3>
+            <div class="detail-history-month-heading">
+              <h3>${detailHistoryMonthLabel(key)}</h3>
+              <strong>${items.length}件</strong>
+            </div>
             <div class="detail-history-list">${items.map(detailHistoryCardHtml).join("")}</div>
           </section>
         `).join("")}
@@ -3826,16 +3908,16 @@ function setupPhone(phone, initialTarget = "garage") {
       ["種類", meta.label],
       item.amount > 0 ? ["金額", formatCurrency(item.amount, unitSettings)] : null,
       item.description ? ["内容", item.description] : null,
-    ].filter(Boolean).map(([label, value]) => optionalInfoRow(label, value));
-    const rideButton = item.relatedRideId ? `<button class="mini-action js-history-open-ride" data-ride-id="${escapeHtml(item.relatedRideId)}" type="button">関連ライドを見る</button>` : "";
-    const partButton = item.relatedPartId ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(item.relatedPartId)}" type="button">関連パーツを見る</button>` : "";
+    ].filter(Boolean).map(([label, value]) => `<article class="detail-history-info-row${label === "内容" ? " full" : ""}"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>`);
+    const rideButton = item.relatedRideId ? `<button class="mini-action js-history-open-ride" data-ride-id="${escapeHtml(item.relatedRideId)}" type="button"><span>関連ライドを見る</span><i data-lucide="chevron-right"></i></button>` : "";
+    const partButton = item.relatedPartId ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(item.relatedPartId)}" type="button"><span>関連パーツを見る</span><i data-lucide="chevron-right"></i></button>` : "";
     const namedPart = !item.relatedPartId && item.relatedPartName ? partsForBike(currentBikeId).find((part) => part.name === item.relatedPartName || part.id === item.relatedPartName) : null;
-    const namedPartButton = namedPart ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(namedPart.id)}" type="button">関連パーツを見る</button>` : "";
-    openDynamicSheet("detail-history", item.title, `
+    const namedPartButton = namedPart ? `<button class="mini-action js-history-open-part" data-part-id="${escapeHtml(namedPart.id)}" type="button"><span>関連パーツを見る</span><i data-lucide="chevron-right"></i></button>` : "";
+    openDynamicSheet("detail-history", "履歴の詳細", `
       <section class="detail-history-sheet ${meta.className}">
         <div class="detail-history-sheet-head"><span><i data-lucide="${meta.icon}"></i></span><div><p>${meta.label}</p><h3>${escapeHtml(item.title)}</h3></div></div>
-        <div class="overview-info-grid">${rows.join("")}</div>
-        ${item.detail ? `<div class="simple-copy"><p>${escapeHtml(item.detail)}</p></div>` : ""}
+        <div class="detail-history-info-grid">${rows.join("")}</div>
+        ${item.detail ? `<div class="detail-history-note"><p>${escapeHtml(item.detail)}</p></div>` : ""}
         ${item.tags?.length ? `<div class="detail-history-tags sheet-tags">${detailHistoryTagsHtml(item.tags)}</div>` : ""}
         ${rideButton || partButton || namedPartButton ? `<div class="sheet-actions">${rideButton}${partButton || namedPartButton}</div>` : ""}
       </section>
@@ -4200,6 +4282,12 @@ function setupPhone(phone, initialTarget = "garage") {
     const dy = event.clientY - detailSwipe.y;
     if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
     if (Math.abs(dy) > Math.abs(dx) * 1.15) return;
+    if (!detailSwipe.captured) {
+      phone.setPointerCapture?.(event.pointerId);
+      detailSwipe.captured = true;
+    }
+    event.preventDefault();
+    detailSwipe.moved = true;
     const tabs = phone.querySelector(".detail-tabs");
     if (!tabs) return;
     const width = Math.max(1, tabs.getBoundingClientRect().width);
@@ -4226,16 +4314,6 @@ function setupPhone(phone, initialTarget = "garage") {
     screen.querySelector(".detail-bike-name").textContent = bikeName;
     screen.querySelector(".detail-bike-role").textContent = optionalFallback(bike.role, "メインバイク");
     screen.querySelector(".detail-bike-type").textContent = optionalFallback(bike.type, "Road");
-    const nextMaintenance = overviewNextMaintenance(key);
-    const nextLabel = key === "new-road" ? "チェーン洗浄・注油" : optionalFallback(bike.next);
-    const nextSub = hasDisplayValue(bike.nextSub) ? formatDistanceText(bike.nextSub).replace("あと ", "目安まであと") : "目安を確認";
-    screen.querySelector(".detail-bike-next").textContent = nextLabel;
-    screen.querySelector(".detail-bike-next-sub").textContent = nextSub;
-    const nextAction = screen.querySelector(".detail-next-action");
-    if (nextAction) {
-      nextAction.dataset.bikeId = key;
-      nextAction.dataset.itemId = nextMaintenance?.id || "";
-    }
     phone.querySelectorAll(".bike-showcase").forEach((card) => card.classList.toggle("selected", card.dataset.bike === key));
     renderComponents(key);
     renderBikeInfo(key);
@@ -7425,14 +7503,29 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   phone.addEventListener("click", (event) => {
-    if (performance.now() > suppressMainTabClickUntil) return;
+    if (performance.now() > suppressMainTabClickUntil) {
+      suppressMainTabClickTarget = null;
+      return;
+    }
+    const clickTarget = event.target instanceof Element ? event.target : null;
+    const matchesSwipeTarget = clickTarget && suppressMainTabClickTarget && (
+      suppressMainTabClickTarget === clickTarget
+      || suppressMainTabClickTarget.contains(clickTarget)
+      || clickTarget.contains(suppressMainTabClickTarget)
+    );
+    if (!matchesSwipeTarget) {
+      suppressMainTabClickUntil = 0;
+      suppressMainTabClickTarget = null;
+      return;
+    }
     suppressMainTabClickUntil = 0;
+    suppressMainTabClickTarget = null;
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
 
   navButtons.forEach((button) => button.addEventListener("click", () => {
-    if (button.dataset.target === "costs") setCostView("all");
+    if (button.dataset.target === "costs" && costViewFilter !== "all") setCostView("all");
     setActiveScreen(button.dataset.target);
   }));
 
@@ -8145,10 +8238,19 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-bike-photo-crop-frame")) return startBikePhotoCropDrag(event);
     if (startMainTabSwipe(event)) return;
     const detailScreen = event.target.closest('[data-screen="detail"].active');
-    const isInteractive = event.target.closest("button, a, input, select, textarea, .bottom-sheet, .modal-backdrop");
+    const startedOnDetailTabs = Boolean(event.target.closest(".detail-tabs"));
+    const isInteractive = event.target.closest("button, a, input, select, textarea, .bottom-sheet, .modal-backdrop") && !startedOnDetailTabs;
     if (detailScreen && !isInteractive) {
       const currentTab = phone.querySelector(".detail-tabs .active")?.dataset.detailTab || "overview";
-      detailSwipe = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startIndex: Math.max(0, DETAIL_TAB_ORDER.indexOf(currentTab)) };
+      detailSwipe = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startIndex: Math.max(0, DETAIL_TAB_ORDER.indexOf(currentTab)),
+        target: event.target instanceof Element ? event.target : detailScreen,
+        moved: false,
+        captured: false,
+      };
     }
     const handle = event.target.closest(".js-reorder-handle");
     if (!handle) return;
@@ -8209,6 +8311,14 @@ function setupPhone(phone, initialTarget = "garage") {
     updateDetailSwipePreview(event);
     moveDraggedBike(event);
   });
+  phone.addEventListener("pointerrawupdate", (event) => {
+    if (!mainTabSwipe || mainTabSwipe.pointerId !== event.pointerId) return;
+    const coalescedEvents = event.getCoalescedEvents?.();
+    const latestEvent = coalescedEvents?.length ? coalescedEvents[coalescedEvents.length - 1] : event;
+    if (!Number.isFinite(latestEvent.clientX) || !Number.isFinite(latestEvent.clientY)) return;
+    mainTabSwipe.lastX = latestEvent.clientX;
+    mainTabSwipe.lastY = latestEvent.clientY;
+  }, { passive: true });
   phone.addEventListener("pointerup", (event) => {
     finishBikePhotoCropDrag(event);
     finishMainTabSwipe(event);
@@ -8217,20 +8327,27 @@ function setupPhone(phone, initialTarget = "garage") {
       const dy = event.clientY - detailSwipe.y;
       const tabs = phone.querySelector(".detail-tabs");
       const width = Math.max(1, tabs?.getBoundingClientRect().width || phone.clientWidth || 1);
-      if (Math.abs(dx) >= width * 0.32 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+      const swipeThreshold = Math.min(110, Math.max(56, width * 0.18));
+      if (detailSwipe.moved) {
+        suppressMainTabClickUntil = performance.now() + 450;
+        suppressMainTabClickTarget = detailSwipe.target;
+      }
+      if (Math.abs(dx) >= swipeThreshold && Math.abs(dx) > Math.abs(dy) * 1.15) {
         shiftDetailTab(dx < 0 ? 1 : -1);
       } else {
         resetDetailSwipePreview();
       }
+      if (phone.hasPointerCapture?.(event.pointerId)) phone.releasePointerCapture(event.pointerId);
       detailSwipe = null;
     }
     finishReorderDrag(event);
   });
   phone.addEventListener("pointercancel", (event) => {
     finishBikePhotoCropDrag(event);
-    finishMainTabSwipe(event, true);
+    finishMainTabSwipe(event);
     if (detailSwipe?.pointerId === event.pointerId) {
       resetDetailSwipePreview();
+      if (phone.hasPointerCapture?.(event.pointerId)) phone.releasePointerCapture(event.pointerId);
       detailSwipe = null;
     }
     finishReorderDrag(event);
