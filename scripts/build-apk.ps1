@@ -42,6 +42,24 @@ finally {
   Pop-Location
 }
 
+# Capacitor resolves package paths through directory junctions. Gradle then resolves
+# those generated relative paths from the physical project location, which can point
+# outside this project. Keep every generated plugin path local to this workspace.
+$capacitorSettings = Join-Path $android "capacitor.settings.gradle"
+if (Test-Path -LiteralPath $capacitorSettings) {
+  $settingsContent = Get-Content -Raw -LiteralPath $capacitorSettings
+  $settingsContent = [regex]::Replace(
+    $settingsContent,
+    "new File\('.*?/node_modules/",
+    "new File('../node_modules/"
+  )
+  [System.IO.File]::WriteAllText(
+    $capacitorSettings,
+    $settingsContent,
+    [System.Text.UTF8Encoding]::new($false)
+  )
+}
+
 if (-not $env:JAVA_HOME) {
   $androidStudioJbr = "C:\Program Files\Android\Android Studio\jbr"
   if (Test-Path -LiteralPath (Join-Path $androidStudioJbr "bin\java.exe")) {

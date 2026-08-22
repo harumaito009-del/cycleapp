@@ -39,12 +39,12 @@
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
     <link rel="preconnect" href="https://images.unsplash.com" />
-    <link rel="stylesheet" href="./styles.css?v=152" />
+    <link rel="stylesheet" href="./styles.css?v=159" />
     <script src="./capacitor.js?v=69" defer></script>
     <script src="./capacitor-app.js?v=69" defer></script>
     <script src="./capacitor-local-notifications.js?v=1" defer></script>
     <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" async onload="window.dispatchEvent(new Event('lucide-ready'))"></script>
-    <script src="./script.js?v=141" defer></script>
+    <script src="./script.js?v=147" defer></script>
   </head>
   <body>
     <main class="app-shell">
@@ -124,7 +124,7 @@
             <h2>確認が必要な項目</h2>
             <article class="alert-row orange nav-target" data-target="maintenance">
               <i data-lucide="link-2"></i>
-              <div><h3>チェーンの状態を確認してください</h3><p>交換目安を 246 km 超えています</p></div>
+              <div><h3>チェーンを点検してください</h3><p>交換目安を 246 km 超えています</p></div>
               <i data-lucide="chevron-right"></i>
             </article>
             <h2>次回整備</h2>
@@ -138,14 +138,15 @@
 
         <section class="screen" data-screen="detail" aria-label="自転車詳細">
           <article class="hero-card bike-detail-hero">
-            <div class="bike-detail-photo">
+            <header class="detail-header">
+              <button class="icon-button nav-target" data-target="garage" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+              <span class="detail-header-spacer"></span>
+              <button class="icon-button js-bike-actions" type="button" aria-label="その他"><i data-lucide="more-horizontal"></i></button>
+            </header>
+
+            <button class="bike-detail-photo js-detail-bike-photo" type="button" aria-label="写真を全画面で表示">
               <img class="detail-bike-image" src="./assets/bikes/new-road-pro.png" alt="ロードバイク" loading="lazy" decoding="async" />
-              <header class="detail-header">
-                <button class="icon-button nav-target" data-target="garage" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
-                <span class="detail-header-spacer"></span>
-                <button class="icon-button js-bike-actions" type="button" aria-label="その他"><i data-lucide="more-horizontal"></i></button>
-              </header>
-            </div>
+            </button>
 
             <div class="hero-info bike-title-block">
               <div>
@@ -280,12 +281,14 @@
             </div>
           </section>
 
-          <section class="settings-section">
+          <section class="settings-section notification-settings-section">
             <h2>通知</h2>
             <div class="settings-list">
-              <button class="settings-row" type="button" data-notification-setting="maintenance"><i data-lucide="bell-ring"></i><div><h3>整備通知</h3><p>整備時期を通知</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
-              <button class="settings-row" type="button" data-notification-setting="checkRequest"><i data-lucide="eye"></i><div><h3>確認依頼通知</h3><p>目安到達時に確認を促す</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
-              <button class="settings-row" type="button" data-setting="notify-time"><i data-lucide="clock"></i><div><h3>通知時間</h3><p>通知する時間帯を変更</p></div><strong class="settings-value">20:00</strong></button>
+              <button class="settings-row notification-overview nav-target" type="button" data-target="settings-notifications" aria-label="通知設定を開く">
+                <i data-lucide="bell"></i>
+                <div><h3>通知設定</h3><p data-notification-next>2種類を20:00ごろ通知します</p></div>
+                <i data-lucide="chevron-right"></i>
+              </button>
             </div>
           </section>
 
@@ -312,7 +315,7 @@
           <header class="detail-header">
             <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
             <h1>バイク管理</h1>
-            <button class="icon-button js-add-bike" type="button" aria-label="バイクを追加"><i data-lucide="plus"></i></button>
+            <button class="settings-header-action js-add-bike" type="button" aria-label="バイクを追加"><i data-lucide="plus"></i><span>追加</span></button>
           </header>
           <div class="settings-fullscreen-content" data-settings-bike-management></div>
         </section>
@@ -321,7 +324,7 @@
           <header class="detail-header">
             <button class="icon-button nav-target" data-target="settings-bike-management" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
             <h1>バイク編集</h1>
-            <span></span>
+            <button class="settings-header-action save js-save-bike-management-edit" type="button">保存</button>
           </header>
           <div class="settings-fullscreen-content" data-settings-bike-edit></div>
         </section>
@@ -353,71 +356,151 @@
           <div class="settings-fullscreen-content" data-settings-theme></div>
         </section>
 
+        <section class="screen settings-subscreen notification-settings-screen" data-screen="settings-notifications" aria-label="通知設定">
+          <header class="detail-header">
+            <button class="icon-button nav-target" data-target="settings" aria-label="戻る"><i data-lucide="chevron-left"></i></button>
+            <h1>通知設定</h1>
+            <span></span>
+          </header>
+          <div class="settings-fullscreen-content notification-settings-content">
+            <section class="settings-row notification-detail-summary" aria-live="polite">
+              <i data-lucide="bell-ring"></i>
+              <div><h3 data-notification-status>通知を受け取ります</h3><p data-notification-next>2種類を20:00ごろ通知します</p></div>
+            </section>
+            <section class="notification-detail-section">
+              <header><h2 class="settings-preview-title">通知する内容</h2></header>
+              <div class="settings-list settings-preview-list notification-detail-list">
+                <button class="settings-row notification-detail-row" type="button" data-notification-setting="maintenance"><i data-lucide="wrench"></i><div><h3>整備リマインダー</h3><p>交換や整備の目安を過ぎたとき</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
+                <button class="settings-row notification-detail-row" type="button" data-notification-setting="checkRequest"><i data-lucide="eye"></i><div><h3>点検リマインダー</h3><p>点検時期が近づいたとき</p></div><span class="toggle-switch active" role="switch" aria-checked="true"></span></button>
+                <button class="settings-row notification-detail-row" type="button" data-notification-setting="postRide"><i data-lucide="clipboard-check"></i><div><h3>ライド後チェック</h3><p>天候や路面に合ったお手入れの提案</p></div><span class="toggle-switch" role="switch" aria-checked="false"></span></button>
+              </div>
+            </section>
+            <section class="notification-detail-section">
+              <header><h2 class="settings-preview-title">通知するタイミング</h2></header>
+              <div class="settings-list settings-preview-list notification-detail-list">
+                <button class="settings-row notification-detail-row notification-timing-row" type="button" data-notification-timing="immediate" aria-pressed="false"><i data-lucide="bell-ring"></i><div><h3>すぐに通知</h3><p>通知することが確定したタイミング</p></div><span class="settings-radio notification-timing-indicator"></span></button>
+                <button class="settings-row notification-detail-row notification-timing-row" type="button" data-notification-timing="scheduled" aria-pressed="true"><i data-lucide="clock-3"></i><div><h3>指定時刻に通知</h3><p>必要なお知らせを設定時刻に届けます</p></div><span class="settings-radio notification-timing-indicator active"></span></button>
+                <button class="settings-row notification-detail-row notification-time-row" type="button" data-setting="notify-time"><i data-lucide="clock-3"></i><div><h3>時刻を設定</h3><p>指定時刻で通知する場合に使います</p></div><span class="settings-row-action notification-time-value"><strong data-notification-time>20:00</strong><i data-lucide="chevron-right"></i></span></button>
+              </div>
+              <p class="notification-footnote" data-notification-footnote>通知する内容がない日は届きません。</p>
+            </section>
+          </div>
+        </section>
+
+        <section class="screen album-screen" data-screen="album" aria-label="アルバム">
+          <header class="app-header">
+            <div>
+              <h1>アルバム</h1>
+              <p class="album-header-copy">バイクの記録写真</p>
+            </div>
+            <button class="album-add-button js-album-add" type="button" aria-label="写真を追加"><i data-lucide="image-plus"></i><span>追加</span></button>
+            <input class="js-album-file" type="file" accept="image/*" multiple hidden>
+          </header>
+          <div class="album-summary-row"><span class="album-summary-count js-album-count">0枚</span><span>追加日時の新しい順</span></div>
+          <section class="album-toolbar" aria-label="アルバムの検索と絞り込み">
+            <label class="album-search"><i data-lucide="search"></i><input class="js-album-search" type="search" placeholder="メモ・バイク名で検索" aria-label="アルバムを検索"></label>
+            <div class="album-bike-filters js-album-bike-filters"></div>
+          </section>
+          <section class="album-grid js-album-grid" aria-live="polite"></section>
+          <section class="empty-state album-empty" hidden>
+            <i data-lucide="images"></i>
+            <h3>写真を追加しましょう</h3>
+            <p>バイクの記録写真をまとめて保存できます。</p>
+            <button class="primary-action compact js-album-empty-add" type="button">写真を追加</button>
+          </section>
+        </section>
+
         <section class="screen" data-screen="costs" aria-label="維持費">
           <header class="app-header">
             <h1>維持費</h1>
             <div class="header-actions">
-              <button class="icon-button js-cost-info" type="button" aria-label="情報"><i data-lucide="info"></i></button>
+              <button class="cost-add-button js-cost-add" type="button"><i data-lucide="plus" aria-hidden="true"></i><span>費用を追加</span></button>
+              <button class="icon-button subtle-icon js-cost-info" type="button" aria-label="維持費について"><i data-lucide="info"></i></button>
             </div>
           </header>
-          <p class="cost-lead"></p>
-          <nav class="cost-section-tabs" aria-label="維持費表示">
-            <button class="active" type="button" data-cost-section="overview">概要</button>
-            <button type="button" data-cost-section="records">費用記録</button>
+          <div class="cost-context-bar">
+            <p class="cost-lead" aria-live="polite"></p>
+            <div class="cost-filter-bar">
+              <div class="cost-bike-tabs" aria-label="バイクで絞り込み"></div>
+              <div class="cost-year-switch" aria-label="表示年">
+                <button type="button" data-cost-year="-1" aria-label="前年を表示"><i data-lucide="chevron-left"></i></button>
+                <strong data-cost-year-label>2026年</strong>
+                <button type="button" data-cost-year="1" aria-label="翌年を表示"><i data-lucide="chevron-right"></i></button>
+              </div>
+            </div>
+          </div>
+          <nav class="cost-section-tabs" aria-label="維持費表示" role="tablist">
+            <button class="active" type="button" data-cost-section="overview" id="cost-tab-overview" role="tab" aria-selected="true" aria-controls="cost-pane-overview">概要</button>
+            <button type="button" data-cost-section="records" id="cost-tab-records" role="tab" aria-selected="false" aria-controls="cost-pane-records">記録一覧</button>
           </nav>
 
-          <section class="cost-pane active" data-cost-pane="overview">
-            <section class="cost-hero-card">
-              <div class="cost-hero-main">
-                <div class="cost-hero-title">
-                  <span>今年の維持費</span>
-                </div>
-                <strong>¥46,820</strong>
-                <div class="cost-hero-metrics" aria-label="維持費サマリー">
-                  <article>
-                    <span>月平均</span>
-                    <b>¥3,902</b>
-                  </article>
-                  <article>
-                    <b>¥8.92/km</b>
-                  </article>
-                  <article>
-                    <span>今月</span>
-                    <b>¥33,120</b>
-                  </article>
-                </div>
+          <section class="cost-pane active" data-cost-pane="overview" id="cost-pane-overview" role="tabpanel" aria-labelledby="cost-tab-overview">
+            <section class="cost-summary-card">
+              <header class="cost-summary-head">
+                <h2>年間の実績</h2>
+                <span>2026年 1月〜12月</span>
+              </header>
+              <div class="cost-summary-primary">
+                <article>
+                  <span>年間合計</span>
+                  <strong data-cost-summary="yearly">¥0</strong>
+                  <small data-cost-summary="records">記録 0件</small>
+                </article>
+                <article>
+                  <span>前年比</span>
+                  <strong data-cost-summary="year-over-year">—</strong>
+                  <small data-cost-summary="year-over-year-label">前年の記録なし</small>
+                </article>
               </div>
-              <div class="cost-hero-chart">
-                <span>月別コスト推移</span>
-                <div class="cost-sparkline" aria-hidden="true"><span class="cost-sparkline-bar" style="--h:18%"><b>¥2,100</b></span><span class="cost-sparkline-bar" style="--h:8%"><b>¥0</b></span><span class="cost-sparkline-bar" style="--h:25%"><b>¥8,400</b></span><span class="cost-sparkline-bar" style="--h:18%"><b>¥3,200</b></span><span class="cost-sparkline-bar is-current" style="--h:100%"><b>¥33,120</b></span></div>
-                <div class="cost-sparkline-labels" aria-hidden="true"><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span></div>
+              <div class="cost-summary-secondary" aria-label="維持費の補足情報">
+                <article><span>月平均</span><strong data-cost-summary="average">¥0</strong><small data-cost-summary="average-note"></small></article>
+                <article><span>1km単価</span><strong data-cost-summary="per-km">記録なし</strong><small data-cost-summary="per-km-range"></small></article>
               </div>
             </section>
-            <section class="cost-bike-breakdown">
-              <div class="section-head compact"><h2>バイク別コスト</h2></div>
-              <div class="cost-bike-breakdown-list"></div>
+            <section class="cost-monthly-card">
+              <header class="cost-monthly-head"><h2>月別コスト</h2><p class="cost-month-focus" data-cost-month-focus>今月 ¥0 ・ 0件</p></header>
+              <div class="cost-monthly-chart">
+                <div class="cost-sparkline" aria-label="月別コストグラフ"></div>
+                <div class="cost-sparkline-labels" aria-hidden="true"></div>
+              </div>
             </section>
-            <section class="cost-category-breakdown">
+            <section class="cost-breakdown">
               <div class="section-head compact"><h2>内訳</h2></div>
-              <div class="cost-category-breakdown-list"></div>
+              <nav class="cost-breakdown-tabs" aria-label="内訳の表示" role="tablist">
+                <button class="active" type="button" data-cost-breakdown="bike">バイク別</button>
+                <button type="button" data-cost-breakdown="category">カテゴリ別</button>
+                <button type="button" data-cost-breakdown="part">パーツ別</button>
+              </nav>
+              <div class="cost-breakdown-list"></div>
+            </section>
+            <section class="cost-overview-record-card">
+              <div class="section-head compact">
+                <h2>最近の記録</h2>
+                <button class="text-action" type="button" data-cost-section="records">すべて見る</button>
+              </div>
+              <div class="cost-record-list"></div>
             </section>
           </section>
 
-          <section class="cost-pane" data-cost-pane="records">
+          <section class="cost-pane" data-cost-pane="records" id="cost-pane-records" role="tabpanel" aria-labelledby="cost-tab-records" hidden>
             <div class="cost-record-tools">
-              <label class="cost-search"><i data-lucide="search"></i><input type="search" placeholder="検索（内容・金額・メモ）" aria-label="費用記録を検索"></label>
-              <button class="icon-button subtle-icon js-cost-filter-trigger" type="button" aria-label="絞り込み"><i data-lucide="sliders-horizontal"></i></button>
+              <div class="cost-search" role="search"><i data-lucide="search"></i><input type="search" placeholder="内容・金額・メモを検索" aria-label="費用記録を検索"><button class="cost-search-clear js-cost-search-clear" type="button" aria-label="検索をクリア" hidden><i data-lucide="x"></i></button></div>
             </div>
-            <div class="cost-active-filters"></div>
+            <div class="cost-record-actions"><button class="secondary-action js-cost-filter-trigger" type="button"><i data-lucide="sliders-horizontal"></i><span>絞り込み</span><b data-cost-filter-count hidden>0</b></button><button class="secondary-action js-cost-sort" type="button" aria-label="並び替え：新しい順"><i data-lucide="arrow-down-up"></i><span data-cost-sort-label>新しい順</span></button></div>
+            <div class="cost-active-filters" aria-label="適用中の絞り込み"></div>
+            <p class="cost-record-result" aria-live="polite"></p>
             <div class="cost-record-group-list"></div>
           </section>
 
         </section>
 
+        <button class="cost-fab js-cost-add" type="button" aria-label="費用を追加"><i data-lucide="plus"></i><span>費用を追加</span></button>
+
         <nav class="bottom-nav" aria-label="メニュー">
           <span class="nav-indicator" aria-hidden="true"><span class="nav-indicator-shape"></span></span>
           <button class="nav-button active" data-target="garage"><i data-lucide="house"></i><span>ホーム</span></button>
           <button class="nav-button" data-target="rides"><i data-lucide="bike"></i><span>ライド</span></button>
+          <button class="nav-button" data-target="album"><i data-lucide="images"></i><span>アルバム</span></button>
           <button class="nav-button" data-target="costs"><i data-lucide="receipt-japanese-yen"></i><span>維持費</span></button>
           <button class="nav-button" data-target="settings"><i data-lucide="settings"></i><span>設定</span></button>
         </nav>

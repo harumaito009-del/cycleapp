@@ -578,6 +578,14 @@ const MAINTENANCE_COLLAPSED_KEY = "bikeGarageMaintenanceCollapsed";
 const STRAVA_CONNECTION_KEY = "bikeGarageStravaConnection";
 const STRAVA_SYNC_STATE_KEY = "bikeGarageStravaSyncState";
 const STRAVA_GEAR_MAP_KEY = "bikeGarageStravaGearMap";
+const PART_VIEW_MODE_KEY = "bikeGaragePartViewMode";
+const DATA_SAVED_AT_KEY = "bikeGarageDataSavedAt";
+const AUTO_BACKUPS_KEY = "bikeGarageAutomaticBackups";
+const ALBUM_DB_NAME = "bikeGarageAlbum";
+const ALBUM_DB_VERSION = 1;
+const ALBUM_STORE_NAME = "photos";
+const ALBUM_LEGACY_KEY = "bikeGarageAlbumPhotos";
+const MAX_AUTO_BACKUPS = 7;
 const DEFAULT_GARAGE_NAME = "My Garage";
 const APP_STORAGE_KEYS = [
   BIKES_STORAGE_KEY,
@@ -585,6 +593,7 @@ const APP_STORAGE_KEYS = [
   PARTS_STORAGE_KEY,
   MAINTENANCE_ITEMS_KEY,
   MAINTENANCE_HISTORY_KEY,
+  NOTIFICATION_QUEUE_KEY,
   RIDES_STORAGE_KEY,
   COSTS_STORAGE_KEY,
   UNIT_SETTINGS_KEY,
@@ -592,12 +601,13 @@ const APP_STORAGE_KEYS = [
   NOTIFICATION_DEVICE_IDS_KEY,
   PREFERRED_BIKE_KEY,
   GARAGE_NAME_KEY,
-  LAST_BACKUP_KEY,
   THEME_STORAGE_KEY,
   MAINTENANCE_COLLAPSED_KEY,
   STRAVA_CONNECTION_KEY,
   STRAVA_SYNC_STATE_KEY,
   STRAVA_GEAR_MAP_KEY,
+  PART_VIEW_MODE_KEY,
+  DATA_SAVED_AT_KEY,
 ];
 const DEFAULT_UNIT_SETTINGS = {
   distance: "km",
@@ -611,14 +621,16 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
   maintenance: true,
   checkRequest: true,
   postRide: false,
+  deliveryTiming: "scheduled",
   notifyTime: "20:00",
 };
 const DEVICE_NOTIFICATION_CHANNEL_ID = "bike-garage-maintenance";
 const DEVICE_NOTIFICATION_SMALL_ICON = "ic_stat_bike_garage";
+const DEVICE_NOTIFICATION_COPY_VERSION = 2;
 const NOTIFICATION_SETTING_LABELS = {
-  maintenance: "整備通知",
-  checkRequest: "確認依頼通知",
-  postRide: "ライド後チェック通知",
+  maintenance: "整備リマインダー",
+  checkRequest: "点検リマインダー",
+  postRide: "ライド後チェック",
 };
 const THEME_OPTIONS = [
   { value: "system", label: "システム設定に合わせる", summary: "システム設定に合わせる" },
@@ -667,7 +679,7 @@ function loadUnitSettings() {
   }
 }
 function saveUnitSettings(settings) {
-  localStorage.setItem(UNIT_SETTINGS_KEY, JSON.stringify(settings));
+  return saveToStorage(UNIT_SETTINGS_KEY, settings);
 }
 function loadStoredList(key, fallback) {
   try {
@@ -687,7 +699,22 @@ function loadFromStorage(key, fallback) {
   }
 }
 function saveToStorage(key, data) {
-  localStorage.setItem(key, JSON.stringify(data));
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+    return true;
+  } catch (error) {
+    window.dispatchEvent(new CustomEvent("bike-garage-storage-error", { detail: { key, error } }));
+    return false;
+  }
+}
+function saveTextToStorage(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+    return true;
+  } catch (error) {
+    window.dispatchEvent(new CustomEvent("bike-garage-storage-error", { detail: { key, error } }));
+    return false;
+  }
 }
 function loadStoredObject(key, fallback) {
   try {
@@ -699,6 +726,59 @@ function loadStoredObject(key, fallback) {
 }
 function saveStoredList(key, value) {
   saveToStorage(key, value);
+}
+
+function openAlbumDatabase() {
+  if (!window.indexedDB) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const request = window.indexedDB.open(ALBUM_DB_NAME, ALBUM_DB_VERSION);
+    request.onupgradeneeded = () => request.result.createObjectStore(ALBUM_STORE_NAME, { keyPath: "id" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+  });
+}
+
+function albumDbRequest(mode, operation) {
+  return openAlbumDatabase().then((db) => {
+    if (!db) return null;
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(ALBUM_STORE_NAME, mode);
+      const request = operation(transaction.objectStore(ALBUM_STORE_NAME));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }).catch(() => null);
+}
+
+function loadAlbumRecords() {
+  return albumDbRequest("readonly", (store) => store.getAll()).then((records) => {
+    if (Array.isArray(records) && records.length) return records;
+    return loadStoredList(ALBUM_LEGACY_KEY, []);
+  });
+}
+
+function saveAlbumRecord(record) {
+  return albumDbRequest("readwrite", (store) => store.put(record));
+}
+
+function deleteAlbumRecord(id) {
+  return albumDbRequest("readwrite", (store) => store.delete(id));
+}
+
+function replaceAlbumRecords(records) {
+  const safeRecords = Array.isArray(records) ? records : [];
+  saveToStorage(ALBUM_LEGACY_KEY, safeRecords);
+  return openAlbumDatabase().then((db) => {
+    if (!db) return;
+    return new Promise((resolve) => {
+      const transaction = db.transaction(ALBUM_STORE_NAME, "readwrite");
+      const store = transaction.objectStore(ALBUM_STORE_NAME);
+      store.clear();
+      safeRecords.forEach((record) => store.put(record));
+      transaction.oncomplete = resolve;
+      transaction.onerror = resolve;
+    });
+  });
 }
 function todayISO(offsetDays = 0) {
   const date = new Date();
@@ -766,6 +846,7 @@ function setupPhone(phone, initialTarget = "garage") {
   let themeMode = normalizeThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
   let reorderDrag = null;
   let detailSwipe = null;
+  let costSwipe = null;
   let mainTabSwipe = null;
   let mainTabTransitionTimer = null;
   let mainTabTransitionComplete = null;
@@ -781,9 +862,12 @@ function setupPhone(phone, initialTarget = "garage") {
   let bikeInfoStore = { ...DEFAULT_BIKE_INFO, ...loadStoredObject(BIKES_STORAGE_KEY, {}) };
   const storedDetailParts = loadStoredList(PARTS_STORAGE_KEY, null);
   if (Array.isArray(storedDetailParts) && storedDetailParts.length) DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...storedDetailParts);
-  let partViewMode = localStorage.getItem("bikeGaragePartViewMode") || "category";
+  let partViewMode = localStorage.getItem(PART_VIEW_MODE_KEY) || "category";
   let partsEditMode = false;
   let bikePhotoCrop = null;
+  let albumPhotos = [];
+  let albumBikeFilter = "all";
+  let albumSearch = "";
   Object.entries(BIKE_IMAGES).forEach(([bikeId, image]) => {
     if (bikes[bikeId]) bikes[bikeId].image = image;
   });
@@ -813,6 +897,11 @@ function setupPhone(phone, initialTarget = "garage") {
   let selectedCostOverviewMonth = 0;
   let costChartModeMenuOpen = false;
   let costRecordCategoryFilter = "all";
+  let costRecordSort = "date-desc";
+  let costBreakdownMode = "bike";
+  let costRecordFilters = { part: "all", min: "", max: "", month: 0 };
+  let recentlyDeletedCost = null;
+  let lastCostUndoAction = "";
   let maintenanceStatusFilter = "all";
   let maintenanceBikeFilter = "all";
   const createDefaultMaintenanceCollapsedBlocks = () => new Set();
@@ -834,6 +923,154 @@ function setupPhone(phone, initialTarget = "garage") {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.classList.remove("show"), 2000);
   };
+
+  const albumBikeName = (bikeId) => bikes[bikeId] ? displayBikeName(bikeId, bikes[bikeId].name) : "未分類";
+  const albumDateText = (value) => {
+    const date = new Date(value || 0);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("ja-JP", { year: "numeric", month: "short", day: "numeric" });
+  };
+  const albumVisiblePhotos = () => albumPhotos
+    .filter((photo) => albumBikeFilter === "all" || photo.bikeId === albumBikeFilter)
+    .filter((photo) => {
+      if (!albumSearch) return true;
+      const haystack = `${photo.memo || ""} ${albumBikeName(photo.bikeId)}`.toLowerCase();
+      return haystack.includes(albumSearch.toLowerCase());
+    })
+    .sort((a, b) => new Date(b.addedAt || 0) - new Date(a.addedAt || 0));
+
+  const renderAlbumFilters = () => {
+    const container = phone.querySelector(".js-album-bike-filters");
+    if (!container) return;
+    if (!bikes[albumBikeFilter] && albumBikeFilter !== "all") albumBikeFilter = "all";
+    container.innerHTML = [
+      `<button class="album-filter-chip ${albumBikeFilter === "all" ? "active" : ""}" data-album-bike="all" type="button">すべて</button>`,
+      ...orderedBikeEntries().map(([id, bike]) => `<button class="album-filter-chip ${albumBikeFilter === id ? "active" : ""}" data-album-bike="${escapeHtml(id)}" type="button">${escapeHtml(displayBikeName(id, bike.name))}</button>`),
+    ].join("");
+  };
+
+  const renderAlbum = () => {
+    const screen = phone.querySelector('[data-screen="album"]');
+    if (!screen) return;
+    renderAlbumFilters();
+    const grid = screen.querySelector(".js-album-grid");
+    const empty = screen.querySelector(".album-empty");
+    const photos = albumVisiblePhotos();
+    const count = screen.querySelector(".js-album-count");
+    if (count) count.textContent = `${photos.length}枚`;
+    grid.innerHTML = photos.map((photo) => `
+      <article class="album-card" data-album-id="${escapeHtml(photo.id)}">
+        <button class="album-card-photo js-album-detail" type="button" aria-label="写真を拡大表示">
+          <img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.memo || albumBikeName(photo.bikeId))}" loading="lazy" decoding="async">
+          <span class="album-card-menu js-album-edit" role="button" tabindex="0" aria-label="写真を編集"><i data-lucide="ellipsis"></i></span>
+        </button>
+        <div class="album-card-body">
+          <span class="album-card-bike">${escapeHtml(albumBikeName(photo.bikeId))}</span>
+          <span class="album-card-note">${escapeHtml(photo.memo || "メモなし")}</span>
+          <time class="album-card-date" datetime="${escapeHtml(photo.addedAt || "")}">${escapeHtml(albumDateText(photo.addedAt))}</time>
+        </div>
+      </article>
+    `).join("");
+    empty.hidden = Boolean(photos.length);
+    grid.hidden = !photos.length;
+    window.lucide?.createIcons();
+  };
+
+  const compressAlbumImage = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const maxDimension = 1600;
+        const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", .82));
+      };
+      image.onerror = reject;
+      image.src = String(reader.result || "");
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
+  const persistAlbum = () => replaceAlbumRecords(albumPhotos);
+
+  const addAlbumPhotos = async (files) => {
+    const imageFiles = [...(files || [])].filter((file) => file.type.startsWith("image/"));
+    if (!imageFiles.length) return showToast("画像ファイルを選択してください");
+    const now = Date.now();
+    const imported = [];
+    for (const [index, file] of imageFiles.entries()) {
+      try {
+        imported.push({ id: `album-${now}-${index}-${Math.random().toString(16).slice(2)}`, src: await compressAlbumImage(file), bikeId: albumBikeFilter === "all" ? preferredBikeId : albumBikeFilter, memo: "", addedAt: new Date(now + index).toISOString() });
+      } catch {
+        showToast("写真を読み込めませんでした");
+      }
+    }
+    albumPhotos = [...imported, ...albumPhotos];
+    await persistAlbum();
+    renderAlbum();
+    renderDetailOverview(currentBikeId);
+    showToast(`${imported.length}枚の写真を追加しました`);
+  };
+
+  const openAlbumDetailSheet = (photo) => {
+    if (!photo) return;
+    openDynamicSheet("album-detail", "写真", `
+      <div class="album-detail-sheet">
+        <img class="album-detail-image" src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.memo || albumBikeName(photo.bikeId))}">
+        <div class="album-detail-meta"><strong>${escapeHtml(albumBikeName(photo.bikeId))}</strong><span>${escapeHtml(photo.memo || "メモなし")}</span><time>${escapeHtml(albumDateText(photo.addedAt))}</time></div>
+        <div class="sheet-actions action-stack"><button class="primary-action js-album-edit-sheet" data-album-id="${escapeHtml(photo.id)}" type="button">写真を編集</button></div>
+      </div>
+    `, "settings-modal simple-info-sheet");
+  };
+
+  const openAlbumEditSheet = (photo) => {
+    if (!photo) return;
+    openDynamicSheet("album-edit", "写真を編集", `
+      <div class="album-edit-sheet" data-album-id="${escapeHtml(photo.id)}">
+        <img class="album-edit-preview" src="${escapeHtml(photo.src)}" alt="">
+        <label class="form-field"><span>所属バイク</span><select name="albumBikeId"><option value="">未分類</option>${orderedBikeEntries().map(([id, bike]) => `<option value="${escapeHtml(id)}" ${photo.bikeId === id ? "selected" : ""}>${escapeHtml(displayBikeName(id, bike.name))}</option>`).join("")}</select></label>
+        <label class="form-field"><span>メモ</span><textarea name="albumMemo" maxlength="120" rows="3" placeholder="例：春の整備後">${escapeHtml(photo.memo || "")}</textarea></label>
+        <div class="sheet-actions action-stack"><button class="primary-action js-album-save-edit" type="button">保存</button><button class="danger-action js-album-delete" type="button">この写真を削除</button></div>
+      </div>
+    `, "settings-modal simple-info-sheet");
+  };
+
+  const saveAlbumEdit = async () => {
+    const sheet = phone.querySelector(".album-edit-sheet");
+    const photo = albumPhotos.find((item) => item.id === sheet?.dataset.albumId);
+    if (!photo) return;
+    photo.bikeId = sheet.querySelector('[name="albumBikeId"]')?.value || "";
+    photo.memo = sheet.querySelector('[name="albumMemo"]')?.value.trim() || "";
+    await persistAlbum();
+    closeAllSheets();
+    renderAlbum();
+    renderDetailOverview(currentBikeId);
+    showToast("写真を保存しました");
+  };
+
+  const deleteAlbumPhoto = async () => {
+    const sheet = phone.querySelector(".album-edit-sheet");
+    const id = sheet?.dataset.albumId;
+    if (!id || !confirm("この写真をアルバムから削除しますか？")) return;
+    albumPhotos = albumPhotos.filter((photo) => photo.id !== id);
+    await deleteAlbumRecord(id);
+    await persistAlbum();
+    closeAllSheets();
+    renderAlbum();
+    renderDetailOverview(currentBikeId);
+    showToast("写真を削除しました");
+  };
+
+  if (!phone.classList.contains("story-phone") && !window.__bikeGarageStorageErrorListenerAttached) {
+    window.__bikeGarageStorageErrorListenerAttached = true;
+    window.addEventListener("bike-garage-storage-error", () => {
+      showToast("保存容量が不足しています。バックアップ後に不要な写真を整理してください");
+    });
+  }
 
   const saveStravaConnection = () => {
     if (stravaConnection) saveToStorage(STRAVA_CONNECTION_KEY, stravaConnection);
@@ -1153,10 +1390,12 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const applyBikeImages = () => {
     Object.entries(BIKE_IMAGES).forEach(([bikeId, image]) => {
-      if (bikes[bikeId]) bikes[bikeId].image = image;
+      const storedImage = bikes[bikeId]?.image || bikeInfoStore[bikeId]?.image || "";
+      const resolvedImage = storedImage && !String(storedImage).includes(OLD_NEW_ROAD_IMAGE) ? storedImage : image;
+      if (bikes[bikeId]) bikes[bikeId].image = resolvedImage;
       bikeInfoStore[bikeId] = {
         ...(bikeInfoStore[bikeId] || DEFAULT_BIKE_INFO[bikeId] || {}),
-        image,
+        image: resolvedImage,
       };
     });
   };
@@ -1207,6 +1446,134 @@ function setupPhone(phone, initialTarget = "garage") {
       setTimeout(() => { backdrop.hidden = true; }, 200);
     }
     return true;
+  };
+
+  const closeBikePhotoViewer = () => {
+    const viewer = document.querySelector(".bike-photo-viewer");
+    if (!viewer) return false;
+    const previousFocus = viewer._previousFocus;
+    viewer.classList.remove("active");
+    const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fullscreenElement === viewer) {
+      const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+      exitFullscreen?.call(document)?.catch?.(() => {});
+    }
+    setTimeout(() => {
+      viewer.remove();
+      previousFocus?.focus?.({ preventScroll: true });
+    }, 200);
+    return true;
+  };
+
+  const openBikePhotoViewer = () => {
+    const sourceImage = phone.querySelector(".detail-bike-image");
+    if (!sourceImage?.src) return;
+    closeBikePhotoViewer();
+    const viewer = document.createElement("section");
+    viewer.className = "bike-photo-viewer";
+    viewer.setAttribute("role", "dialog");
+    viewer.setAttribute("aria-modal", "true");
+    viewer.setAttribute("aria-label", `${sourceImage.alt || "バイク"}の写真`);
+    viewer._previousFocus = document.activeElement;
+
+    const closeButton = document.createElement("button");
+    closeButton.className = "bike-photo-viewer-close";
+    closeButton.type = "button";
+    closeButton.setAttribute("aria-label", "写真を閉じる");
+    closeButton.innerHTML = '<i data-lucide="x"></i>';
+    const stage = document.createElement("div");
+    stage.className = "bike-photo-viewer-stage";
+    const image = document.createElement("img");
+    image.src = sourceImage.currentSrc || sourceImage.src;
+    image.alt = sourceImage.alt;
+    stage.append(image);
+    viewer.append(closeButton, stage);
+    viewer.addEventListener("click", (event) => {
+      if (event.target === viewer || event.target.closest(".bike-photo-viewer-close")) closeBikePhotoViewer();
+    });
+    const pointers = new Map();
+    const photo = { scale: 1, x: 0, y: 0, startX: 0, startY: 0, startScale: 1, startDistance: 0 };
+    const clampPhotoPosition = () => {
+      const maxX = Math.max(0, (image.offsetWidth * photo.scale - stage.clientWidth) / 2);
+      const maxY = Math.max(0, (image.offsetHeight * photo.scale - stage.clientHeight) / 2);
+      photo.x = Math.max(-maxX, Math.min(maxX, photo.x));
+      photo.y = Math.max(-maxY, Math.min(maxY, photo.y));
+    };
+    const renderPhotoTransform = () => {
+      clampPhotoPosition();
+      image.style.setProperty("--photo-scale", String(photo.scale));
+      image.style.setProperty("--photo-x", `${photo.x}px`);
+      image.style.setProperty("--photo-y", `${photo.y}px`);
+    };
+    const distanceBetweenPointers = () => {
+      const [first, second] = [...pointers.values()];
+      return Math.hypot(second.x - first.x, second.y - first.y);
+    };
+    stage.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+      stage.setPointerCapture?.(event.pointerId);
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) {
+        photo.startX = event.clientX - photo.x;
+        photo.startY = event.clientY - photo.y;
+      } else if (pointers.size === 2) {
+        photo.startScale = photo.scale;
+        photo.startDistance = distanceBetweenPointers();
+      }
+    });
+    stage.addEventListener("pointermove", (event) => {
+      if (!pointers.has(event.pointerId)) return;
+      event.preventDefault();
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size >= 2 && photo.startDistance) {
+        photo.scale = Math.min(4, Math.max(1, photo.startScale * (distanceBetweenPointers() / photo.startDistance)));
+      } else if (pointers.size === 1 && photo.scale > 1) {
+        photo.x = event.clientX - photo.startX;
+        photo.y = event.clientY - photo.startY;
+      }
+      renderPhotoTransform();
+    });
+    const finishPhotoPointer = (event) => {
+      pointers.delete(event.pointerId);
+      if (pointers.size === 1) {
+        const remaining = [...pointers.values()][0];
+        photo.startX = remaining.x - photo.x;
+        photo.startY = remaining.y - photo.y;
+      }
+      if (!pointers.size && photo.scale === 1) {
+        photo.x = 0;
+        photo.y = 0;
+        renderPhotoTransform();
+      }
+    };
+    stage.addEventListener("pointerup", finishPhotoPointer);
+    stage.addEventListener("pointercancel", finishPhotoPointer);
+    stage.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      photo.scale = Math.min(4, Math.max(1, photo.scale + (event.deltaY < 0 ? .2 : -.2)));
+      if (photo.scale === 1) {
+        photo.x = 0;
+        photo.y = 0;
+      }
+      renderPhotoTransform();
+    }, { passive: false });
+    const handleFullscreenChange = () => {
+      const fullscreenElement = document.fullscreenElement || document.webkitFullscreenElement;
+      if (viewer.isConnected && fullscreenElement !== viewer) {
+        viewer.remove();
+        viewer._previousFocus?.focus?.({ preventScroll: true });
+      }
+      if (!viewer.isConnected) document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.body.append(viewer);
+    window.lucide?.createIcons();
+    const requestFullscreen = viewer.requestFullscreen || viewer.webkitRequestFullscreen;
+    requestFullscreen?.call(viewer)?.catch?.(() => {});
+    requestAnimationFrame(() => {
+      viewer.classList.add("active");
+      closeButton.focus({ preventScroll: true });
+    });
   };
 
   const updateFilterChipRows = () => {
@@ -1435,7 +1802,7 @@ function setupPhone(phone, initialTarget = "garage") {
     await plugin.createChannel({
       id: DEVICE_NOTIFICATION_CHANNEL_ID,
       name: "Bike Garage",
-      description: "Maintenance reminders",
+      description: "整備・点検のリマインダー",
       importance: 4,
       visibility: 1,
       lights: true,
@@ -1456,12 +1823,19 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const syncDeviceNotifications = async () => {
     if (!deviceNotificationsAvailable()) return;
+    const deliveryTiming = notificationSettings.deliveryTiming === "immediate" ? "immediate" : "scheduled";
+    const notifyTime = notificationSettings.notifyTime || DEFAULT_NOTIFICATION_SETTINGS.notifyTime;
+    const scheduleSignature = deliveryTiming === "immediate" ? "immediate" : `scheduled:${notifyTime}`;
     const wantedNotices = notificationQueue.filter((notice) => notice.unread && notificationTypeEnabled(notice.type));
     const wantedKeys = new Set(wantedNotices.map((notice) => notice.id));
-    const staleRecords = deviceNotificationIds.filter((record) => !wantedKeys.has(record.key));
+    const staleRecords = deviceNotificationIds.filter((record) => (
+      !wantedKeys.has(record.key)
+      || record.copyVersion !== DEVICE_NOTIFICATION_COPY_VERSION
+      || record.scheduleSignature !== scheduleSignature
+    ));
     if (staleRecords.length) {
       await cancelDeviceNotifications(staleRecords);
-      deviceNotificationIds = deviceNotificationIds.filter((record) => wantedKeys.has(record.key));
+      deviceNotificationIds = deviceNotificationIds.filter((record) => wantedKeys.has(record.key) && !staleRecords.includes(record));
       saveDeviceNotificationIds();
     }
 
@@ -1471,15 +1845,15 @@ function setupPhone(phone, initialTarget = "garage") {
     if (!await ensureDeviceNotificationPermission()) return;
     await ensureDeviceNotificationChannel();
 
-    const firstAt = nextDeviceNotificationTime();
+    const firstAt = deliveryTiming === "scheduled" ? nextDeviceNotificationTime() : null;
     const notifications = unscheduled.map((notice, index) => {
       const id = notificationNumericId(notice.id);
-      const at = new Date(firstAt.getTime() + (index * 1000));
+      const scheduleOptions = firstAt ? { schedule: { at: new Date(firstAt.getTime() + (index * 1000)) } } : {};
       return {
         id,
-        title: notificationPlainText(notice.title, "Bike Garage"),
-        body: notificationPlainText(notice.body, "Maintenance reminder"),
-        schedule: { at },
+        title: notificationPlainText(notice.title, "Bike Garageからのお知らせ"),
+        body: notificationPlainText(notice.body, "整備・点検が必要な項目を確認してください。"),
+        ...scheduleOptions,
         channelId: DEVICE_NOTIFICATION_CHANNEL_ID,
         smallIcon: DEVICE_NOTIFICATION_SMALL_ICON,
         extra: {
@@ -1491,7 +1865,12 @@ function setupPhone(phone, initialTarget = "garage") {
     await localNotificationsPlugin()?.schedule?.({ notifications });
     deviceNotificationIds = [
       ...deviceNotificationIds.filter((record) => wantedKeys.has(record.key)),
-      ...notifications.map((notification, index) => ({ key: unscheduled[index].id, id: notification.id })),
+      ...notifications.map((notification, index) => ({
+        key: unscheduled[index].id,
+        id: notification.id,
+        copyVersion: DEVICE_NOTIFICATION_COPY_VERSION,
+        scheduleSignature,
+      })),
     ];
     saveDeviceNotificationIds();
   };
@@ -1527,19 +1906,24 @@ function setupPhone(phone, initialTarget = "garage") {
     localStorage.removeItem(MAINTENANCE_COLLAPSED_KEY);
   };
 
-  const normalizeNotificationSettings = (settings = {}) => ({
-    ...DEFAULT_NOTIFICATION_SETTINGS,
-    ...settings,
-    maintenance: settings.maintenance !== false,
-    checkRequest: settings.checkRequest !== false,
-    postRide: settings.postRide === true,
-    notifyTime: /^\d{2}:\d{2}$/.test(settings.notifyTime || "") ? settings.notifyTime : DEFAULT_NOTIFICATION_SETTINGS.notifyTime,
-  });
+  const normalizeNotificationSettings = (settings = {}) => {
+    const { notifyAtTime: _legacyNotifyAtTime, ...storedSettings } = settings;
+    return {
+      ...DEFAULT_NOTIFICATION_SETTINGS,
+      ...storedSettings,
+      maintenance: settings.maintenance !== false,
+      checkRequest: settings.checkRequest !== false,
+      postRide: settings.postRide === true,
+      deliveryTiming: settings.deliveryTiming === "immediate" ? "immediate" : "scheduled",
+      notifyTime: /^\d{2}:\d{2}$/.test(settings.notifyTime || "") ? settings.notifyTime : DEFAULT_NOTIFICATION_SETTINGS.notifyTime,
+    };
+  };
 
   const saveNotificationSettings = () => {
     notificationSettings = normalizeNotificationSettings(notificationSettings);
-    saveToStorage(NOTIFICATION_SETTINGS_KEY, notificationSettings);
+    const saved = saveToStorage(NOTIFICATION_SETTINGS_KEY, notificationSettings);
     queueDeviceNotificationSync();
+    return saved;
   };
 
   const updateNotificationSettingsUi = () => {
@@ -1549,9 +1933,46 @@ function setupPhone(phone, initialTarget = "garage") {
       const toggle = row.querySelector(".toggle-switch");
       toggle?.classList.toggle("active", enabled);
       toggle?.setAttribute("aria-checked", enabled ? "true" : "false");
+      row.setAttribute("aria-label", `${NOTIFICATION_SETTING_LABELS[key] || "通知"}：${enabled ? "オン" : "オフ"}`);
     });
-    const notifyTimeText = phone.querySelector('[data-setting="notify-time"] p');
-    if (notifyTimeText) notifyTimeText.textContent = "通知する時間帯を変更";
+    const enabledCount = Object.keys(NOTIFICATION_SETTING_LABELS)
+      .filter((key) => notificationSettings[key] !== false).length;
+    const deliveryTiming = notificationSettings.deliveryTiming === "immediate" ? "immediate" : "scheduled";
+    const notifyTime = notificationSettings.notifyTime || DEFAULT_NOTIFICATION_SETTINGS.notifyTime;
+    phone.querySelectorAll("[data-notification-timing]").forEach((row) => {
+      const selected = row.dataset.notificationTiming === deliveryTiming;
+      row.classList.toggle("selected", selected);
+      row.setAttribute("aria-pressed", selected ? "true" : "false");
+      row.querySelector(".notification-timing-indicator")?.classList.toggle("active", selected);
+    });
+    phone.querySelectorAll('[data-setting="notify-time"]').forEach((row) => {
+      const visible = deliveryTiming === "scheduled";
+      row.hidden = !visible;
+      row.setAttribute("aria-hidden", visible ? "false" : "true");
+    });
+    phone.querySelectorAll("[data-notification-summary]").forEach((summary) => {
+      summary.textContent = enabledCount ? `${enabledCount}種類オン` : "すべてオフ";
+    });
+    phone.querySelectorAll("[data-notification-status]").forEach((status) => {
+      status.textContent = enabledCount
+        ? deliveryTiming === "immediate" ? "確定したらすぐ通知します" : "指定時刻に通知します"
+        : "通知はすべてオフです";
+    });
+    phone.querySelectorAll("[data-notification-next]").forEach((next) => {
+      next.textContent = enabledCount
+        ? deliveryTiming === "immediate"
+          ? `${enabledCount}種類を通知条件の確定時に届けます`
+          : `${enabledCount}種類を${notifyTime}ごろ通知します`
+        : "通知する内容をオンにすると受け取れます";
+    });
+    phone.querySelectorAll("[data-notification-time]").forEach((time) => {
+      time.textContent = notifyTime;
+    });
+    phone.querySelectorAll("[data-notification-footnote]").forEach((footnote) => {
+      footnote.textContent = deliveryTiming === "immediate"
+        ? "通知条件が確定した時点で届けます。"
+        : "通知する内容がない日は届きません。";
+    });
   };
 
   const saveBikeInfoStore = () => {
@@ -1564,7 +1985,7 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const saveDetailParts = () => {
     saveStoredList(PARTS_STORAGE_KEY, DETAIL_PARTS);
-    localStorage.setItem("bikeGaragePartViewMode", partViewMode);
+    saveTextToStorage(PART_VIEW_MODE_KEY, partViewMode);
   };
 
   const collectBikeBackupData = () => orderedBikeEntries().map(([id, bike]) => ({
@@ -1573,29 +1994,40 @@ function setupPhone(phone, initialTarget = "garage") {
     ...(bikeInfoStore[id] || {}),
   }));
 
-  const collectRideData = () => {
-    if (ridesData.length) return ridesData;
-    const cards = [...phone.querySelectorAll(".history-card")];
-    if (!cards.length) return DEFAULT_RIDES_DATA;
-    return cards.map((card, index) => {
-      const values = card.querySelectorAll("p strong");
-      return {
-        id: `ride-${index + 1}`,
-        bikeId: card.dataset.bike || "new-road",
-        date: card.dataset.date || "",
-        title: card.querySelector("h3")?.textContent || "ライド",
-        distanceKm: parseNumber(values[0]?.dataset.baseKm || values[0]?.textContent),
-        duration: values[1]?.textContent || "",
-        averageSpeedKmh: parseNumber(values[2]?.dataset.baseKmh || values[2]?.textContent),
-        elevationM: parseNumber(values[3]?.textContent),
-        weather: card.dataset.weather || "",
-        road: card.dataset.road || "",
-        intensity: card.dataset.intensity || "",
-        tags: [...card.querySelectorAll(".ride-tags span")].map((tag) => tag.textContent.trim()).filter(Boolean),
-        memo: "",
-        location: "",
+  const replaceBikesFromRecords = (records) => {
+    if (!Array.isArray(records) || !records.some((record) => record?.id)) return false;
+    Object.keys(bikes).forEach((key) => delete bikes[key]);
+    bikeOrder = [];
+    bikeInfoStore = {};
+    records.forEach((record) => {
+      if (!record?.id || bikeOrder.includes(record.id)) return;
+      const { id, ...rest } = record;
+      bikeOrder.push(id);
+      bikes[id] = {
+        name: rest.name || id,
+        type: rest.type || "ロード",
+        role: rest.role || "サブバイク",
+        roleClass: rest.roleClass || bikeRoleClass(rest.role),
+        image: rest.image || rest.imageUrl || (isPresetBike(id) ? DEFAULT_BIKE_IMAGE : EMPTY_BIKE_IMAGE),
+        status: rest.status || (isPresetBike(id) ? "良好" : ""),
+        statusClass: rest.statusClass || (isPresetBike(id) ? "good" : "muted"),
+        monthlyDistance: rest.monthlyDistance || "",
+        distance: rest.distance !== undefined ? String(rest.distance) : rest.totalDistanceKm !== undefined ? String(rest.totalDistanceKm) : "",
+        hours: rest.hours !== undefined ? String(rest.hours) : rest.totalHours !== undefined ? String(rest.totalHours) : "",
+        next: rest.next || "",
+        nextSub: rest.nextSub || "",
+        yearlyCost: rest.yearlyCost || "",
+        costPerKm: rest.costPerKm || "",
+        recentCost: rest.recentCost || "",
+        topParts: Array.isArray(rest.topParts) ? rest.topParts : [],
       };
+      bikeInfoStore[id] = { ...rest };
     });
+    return bikeOrder.length > 0;
+  };
+
+  const collectRideData = () => {
+    return ridesData;
   };
 
   const collectCostData = () => {
@@ -1637,29 +2069,37 @@ function setupPhone(phone, initialTarget = "garage") {
   const loadAppData = () => {
     const storedBikes = loadFromStorage(BIKES_STORAGE_KEY, null);
     if (Array.isArray(storedBikes)) {
-      storedBikes.forEach((record) => {
-        const { id, ...data } = record;
-        if (!id) return;
-        bikeInfoStore[id] = data;
-        if (bikes[id]) Object.assign(bikes[id], data);
-      });
+      replaceBikesFromRecords(storedBikes);
     } else if (storedBikes && typeof storedBikes === "object") {
       bikeInfoStore = { ...DEFAULT_BIKE_INFO, ...storedBikes };
       Object.entries(bikeInfoStore).forEach(([bikeId, info]) => {
-        if (bikes[bikeId] && info.name) bikes[bikeId].name = info.name;
+        if (bikes[bikeId]) Object.assign(bikes[bikeId], info);
       });
     }
     bikeComponents = loadStoredList(COMPONENT_STORAGE_KEY, bikeComponents);
+    const storedParts = loadStoredList(PARTS_STORAGE_KEY, null);
+    if (storedParts) DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...storedParts);
     maintenanceItems = loadStoredList(MAINTENANCE_ITEMS_KEY, maintenanceItems);
     maintenanceHistory = loadStoredList(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
-    ridesData = loadStoredList(RIDES_STORAGE_KEY, collectRideData());
-    if (!ridesData.length) ridesData = DEFAULT_RIDES_DATA;
+    notificationQueue = loadStoredList(NOTIFICATION_QUEUE_KEY, notificationQueue);
+    deviceNotificationIds = loadStoredList(NOTIFICATION_DEVICE_IDS_KEY, deviceNotificationIds);
+    ridesData = loadStoredList(RIDES_STORAGE_KEY, ridesData);
     costsData = loadStoredList(COSTS_STORAGE_KEY, collectCostData());
     unitSettings = loadUnitSettings();
     notificationSettings = normalizeNotificationSettings(loadStoredObject(NOTIFICATION_SETTINGS_KEY, {}));
     preferredBikeId = localStorage.getItem(PREFERRED_BIKE_KEY) || "new-road";
+    if (!bikes[preferredBikeId]) preferredBikeId = bikeOrder[0] || "new-road";
     garageName = localStorage.getItem(GARAGE_NAME_KEY) || DEFAULT_GARAGE_NAME;
+    partViewMode = localStorage.getItem(PART_VIEW_MODE_KEY) || "category";
+    stravaConnection = loadStoredObject(STRAVA_CONNECTION_KEY, stravaConnection);
+    stravaSyncState = loadStoredObject(STRAVA_SYNC_STATE_KEY, stravaSyncState);
+    stravaGearMap = loadStoredObject(STRAVA_GEAR_MAP_KEY, stravaGearMap);
     applyBikeImages();
+    loadAlbumRecords().then((records) => {
+      albumPhotos = Array.isArray(records) ? records.filter((photo) => photo?.id && photo?.src) : [];
+      renderAlbum();
+      renderDetailOverview(currentBikeId);
+    });
   };
 
   const saveAppData = () => {
@@ -1668,21 +2108,25 @@ function setupPhone(phone, initialTarget = "garage") {
     saveToStorage(PARTS_STORAGE_KEY, DETAIL_PARTS);
     saveToStorage(MAINTENANCE_ITEMS_KEY, maintenanceItems);
     saveToStorage(MAINTENANCE_HISTORY_KEY, maintenanceHistory);
+    saveToStorage(NOTIFICATION_QUEUE_KEY, notificationQueue);
+    saveToStorage(NOTIFICATION_DEVICE_IDS_KEY, deviceNotificationIds);
     saveToStorage(RIDES_STORAGE_KEY, collectRideData());
     saveToStorage(COSTS_STORAGE_KEY, collectCostData());
     saveToStorage(UNIT_SETTINGS_KEY, unitSettings);
     saveNotificationSettings();
-    localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId || "new-road");
-    localStorage.setItem(GARAGE_NAME_KEY, garageName.trim() || DEFAULT_GARAGE_NAME);
+    saveTextToStorage(PREFERRED_BIKE_KEY, preferredBikeId || "new-road");
+    saveTextToStorage(GARAGE_NAME_KEY, garageName.trim() || DEFAULT_GARAGE_NAME);
     if (stravaConnection) saveToStorage(STRAVA_CONNECTION_KEY, stravaConnection);
     else localStorage.removeItem(STRAVA_CONNECTION_KEY);
     saveToStorage(STRAVA_SYNC_STATE_KEY, stravaSyncState);
     saveToStorage(STRAVA_GEAR_MAP_KEY, stravaGearMap);
+    saveTextToStorage(PART_VIEW_MODE_KEY, partViewMode);
+    saveTextToStorage(DATA_SAVED_AT_KEY, new Date().toISOString());
   };
 
   const backupPayload = () => ({
     appName: "Bike Garage",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     data: {
       bikes: collectBikeBackupData(),
@@ -1690,21 +2134,38 @@ function setupPhone(phone, initialTarget = "garage") {
       parts: DETAIL_PARTS,
       maintenanceItems,
       maintenanceHistory,
+      notificationQueue,
+      deviceNotificationIds,
       rides: collectRideData(),
       costs: collectCostData(),
       unitSettings,
       notificationSettings,
       preferredBike: preferredBikeId || "new-road",
       garageName: garageName.trim() || DEFAULT_GARAGE_NAME,
-      stravaConnection,
+      partViewMode,
       stravaSyncState,
       stravaGearMap,
+      albumPhotos,
     },
   });
+
+  const saveAutomaticBackup = (reason = "daily") => {
+    const payload = { ...backupPayload(), reason };
+    let backups = loadStoredList(AUTO_BACKUPS_KEY, []);
+    if (reason === "daily") {
+      const backupDay = payload.exportedAt.slice(0, 10);
+      backups = backups.filter((item) => item?.reason !== "daily" || String(item.exportedAt || "").slice(0, 10) !== backupDay);
+    }
+    backups.push(payload);
+    const saved = saveToStorage(AUTO_BACKUPS_KEY, backups.slice(-MAX_AUTO_BACKUPS));
+    if (saved) saveTextToStorage(LAST_BACKUP_KEY, payload.exportedAt);
+    return saved;
+  };
 
   const redrawAppData = () => {
     refreshBikeCards();
     setDetailBike(currentBikeId in bikes ? currentBikeId : "new-road");
+    renderAlbum();
     setCostView(phone.querySelector(".cost-bike-tabs .active")?.dataset.costFilter || "all");
     renderMaintenance();
     renderNotifications();
@@ -1716,6 +2177,7 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const resetAppData = () => {
+    if (!saveAutomaticBackup("before-reset")) return false;
     APP_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
     localStorage.removeItem("bikeGarageBikeComponents");
     Object.keys(bikes).forEach((key) => delete bikes[key]);
@@ -1759,71 +2221,80 @@ function setupPhone(phone, initialTarget = "garage") {
     stravaSyncState = { lastSyncAt: "", lastAfterEpoch: 0, lastResult: null, error: "" };
     stravaGearMap = {};
     stravaGearDetails = {};
+    albumPhotos = [];
+    replaceAlbumRecords([]);
     saveAppData();
     redrawAppData();
+    return true;
   };
 
-  const exportBackup = () => {
+  const exportBackup = async () => {
+    albumPhotos = await loadAlbumRecords() || albumPhotos;
     saveAppData();
     const payload = backupPayload();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const json = JSON.stringify(payload, null, 2);
+    const date = payload.exportedAt.slice(0, 10);
+    const fileName = `bike-garage-backup-${date}.json`;
+    const filesystem = window.Capacitor?.Plugins?.Filesystem;
+    const share = window.Capacitor?.Plugins?.Share;
+    if (window.Capacitor?.isNativePlatform?.() && filesystem?.writeFile && share?.share) {
+      try {
+        const result = await filesystem.writeFile({
+          path: fileName,
+          data: json,
+          directory: "CACHE",
+          encoding: "utf8",
+        });
+        await share.share({
+          title: "Bike Garage バックアップ",
+          text: "機種変更・復元用のバックアップです。",
+          files: [result.uri],
+          dialogTitle: "バックアップの保存先を選択",
+        });
+        saveTextToStorage(LAST_BACKUP_KEY, payload.exportedAt);
+        renderBackupSheet();
+        showToast("バックアップを共有しました");
+        return;
+      } catch (error) {
+        console.warn("Native backup share failed:", error);
+        showToast("バックアップを共有できませんでした");
+        return;
+      }
+    }
+    const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    const date = payload.exportedAt.slice(0, 10);
     link.href = url;
-    link.download = `bike-garage-backup-${date}.json`;
+    link.download = fileName;
     document.body.append(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
-    localStorage.setItem(LAST_BACKUP_KEY, payload.exportedAt);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    saveTextToStorage(LAST_BACKUP_KEY, payload.exportedAt);
     renderBackupSheet();
     showToast("バックアップを書き出しました");
   };
 
   const applyImportedData = (data) => {
-    if (Array.isArray(data.bikes)) {
-      Object.keys(bikes).forEach((key) => delete bikes[key]);
-      bikeOrder = [];
-      bikeInfoStore = {};
-      data.bikes.forEach((record) => {
-        if (!record.id) return;
-        const { id, ...rest } = record;
-        bikeOrder.push(id);
-        bikes[id] = {
-          name: rest.name || id,
-          type: rest.type || "ロード",
-          role: rest.role || "サブバイク",
-          roleClass: rest.roleClass || bikeRoleClass(rest.role),
-          image: rest.image || rest.imageUrl || (isPresetBike(id) ? DEFAULT_BIKE_IMAGE : EMPTY_BIKE_IMAGE),
-          status: rest.status || (isPresetBike(id) ? "良好" : ""),
-          statusClass: rest.statusClass || (isPresetBike(id) ? "good" : "muted"),
-          monthlyDistance: rest.monthlyDistance || "",
-          distance: rest.distance !== undefined ? String(rest.distance) : rest.totalDistanceKm !== undefined ? String(rest.totalDistanceKm) : "",
-          hours: rest.hours !== undefined ? String(rest.hours) : rest.totalHours !== undefined ? String(rest.totalHours) : "",
-          next: rest.next || "",
-          nextSub: rest.nextSub || "",
-          yearlyCost: rest.yearlyCost || "",
-          costPerKm: rest.costPerKm || "",
-          recentCost: rest.recentCost || "",
-          topParts: rest.topParts || [],
-        };
-        bikeInfoStore[id] = rest;
-      });
-    }
+    if (Array.isArray(data.bikes)) replaceBikesFromRecords(data.bikes);
     bikeComponents = Array.isArray(data.components) ? data.components : [];
     if (Array.isArray(data.parts)) DETAIL_PARTS.splice(0, DETAIL_PARTS.length, ...data.parts);
     maintenanceItems = Array.isArray(data.maintenanceItems) ? data.maintenanceItems : [];
     maintenanceHistory = Array.isArray(data.maintenanceHistory) ? data.maintenanceHistory : [];
+    notificationQueue = Array.isArray(data.notificationQueue) ? data.notificationQueue : [];
+    deviceNotificationIds = Array.isArray(data.deviceNotificationIds) ? data.deviceNotificationIds : [];
     ridesData = Array.isArray(data.rides) ? data.rides : [];
     costsData = Array.isArray(data.costs) ? data.costs : [];
     unitSettings = { ...DEFAULT_UNIT_SETTINGS, ...(data.unitSettings || {}) };
     notificationSettings = normalizeNotificationSettings(data.notificationSettings || {});
     preferredBikeId = data.preferredBike || "new-road";
+    if (!bikes[preferredBikeId]) preferredBikeId = bikeOrder[0] || "new-road";
     garageName = data.garageName || DEFAULT_GARAGE_NAME;
-    stravaConnection = data.stravaConnection || null;
+    partViewMode = data.partViewMode === "list" ? "list" : "category";
     stravaSyncState = data.stravaSyncState || { lastSyncAt: "", lastAfterEpoch: 0, lastResult: null, error: "" };
     stravaGearMap = data.stravaGearMap || {};
+    albumPhotos = Array.isArray(data.albumPhotos) ? data.albumPhotos.filter((photo) => photo?.id && photo?.src) : [];
+    replaceAlbumRecords(albumPhotos);
     saveAppData();
     redrawAppData();
   };
@@ -1834,11 +2305,15 @@ function setupPhone(phone, initialTarget = "garage") {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || ""));
-        if (parsed.appName !== "Bike Garage" || !parsed.version || !parsed.data || parsed.version !== 1) {
+        if (parsed.appName !== "Bike Garage" || !parsed.data || ![1, 2].includes(parsed.version)) {
           showToast("バックアップファイルを読み込めません");
           return;
         }
         if (!confirm("現在のデータをバックアップ内容で上書きします。よろしいですか？")) return;
+        if (!saveAutomaticBackup("before-restore")) {
+          showToast("現在のデータを保全できなかったため、復元を中止しました");
+          return;
+        }
         applyImportedData(parsed.data);
         closeAllSheets();
         showToast("バックアップを復元しました");
@@ -1971,6 +2446,11 @@ function setupPhone(phone, initialTarget = "garage") {
     return true;
   };
 
+  const maintenanceCheckSubject = (title) => {
+    const label = String(title || "").trim();
+    return label.replace(/(?:の状態)?確認$/, "").trim() || label || "整備項目";
+  };
+
   const buildMaintenanceNotification = (item) => {
     const bike = bikes[item.bikeId];
     const overKm = item.dueKm ? Math.max(0, item.currentKm - item.dueKm) : 0;
@@ -1979,22 +2459,23 @@ function setupPhone(phone, initialTarget = "garage") {
         id: `service-${item.id}-${todayISO()}`,
         type: "needs_service",
         target: "maintenance",
-        title: `${item.title}が必要として保存されています`,
-        body: "整備したら記録してください。",
+        title: `「${item.title}」の整備が必要です`,
+        body: "整備が済んだら、記録を更新してください。",
         time: "今日",
         color: "red",
         icon: "wrench",
         unread: true,
       };
     }
+    const subject = maintenanceCheckSubject(item.title);
     return {
       id: `check-${item.id}-${todayISO()}`,
       type: "pending_check",
       target: "maintenance",
-      title: `${item.title.replace("交換", "の状態")}を確認してください`,
+      title: `「${subject}」の状態を確認してください`,
       body: overKm > 0
-        ? `交換目安を ${formatDistance(overKm, unitSettings, 0)} 超えています。問題なければOKにできます。`
-        : `${bike?.name || "バイク"} の状態を確認してください。問題なければOKにできます。`,
+        ? `交換目安を ${formatDistance(overKm, unitSettings, 0)} 超過しています。整備または交換をご検討ください。`
+        : `${bike?.name || "バイク"} の${subject}を点検し、問題なければ「確認OK」にしてください。`,
       time: "今日",
       color: overKm > 0 ? "orange" : "blue",
       icon: "eye",
@@ -2006,40 +2487,48 @@ function setupPhone(phone, initialTarget = "garage") {
     normalizeMaintenanceStatuses();
     const existing = new Map(notificationQueue.filter((notice) => notificationTypeEnabled(notice.type)).map((notice) => [notice.id, notice]));
     const periodicId = `periodic-weekly-${todayISO()}`;
-    if (notificationTypeEnabled("periodic_check") && !existing.has(periodicId)) {
+    if (notificationTypeEnabled("periodic_check")) {
+      const previousNotice = existing.get(periodicId);
       existing.set(periodicId, {
         id: periodicId,
         type: "periodic_check",
         target: "maintenance",
-        title: `${garageName.trim() || DEFAULT_GARAGE_NAME} の整備確認`,
-        body: "空気圧とブレーキを確認しましょう。",
+        title: `${garageName.trim() || DEFAULT_GARAGE_NAME} の定期点検`,
+        body: "空気圧とブレーキの状態を確認しましょう。",
         time: "今日",
         color: "blue",
         icon: "calendar-check",
-        unread: true,
+        unread: previousNotice?.unread ?? true,
       });
     }
     const latestRide = ridesData.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
     if (notificationTypeEnabled("post_ride_check") && latestRide?.date === todayISO()) {
       const rideId = latestRide.id || `${latestRide.date}-${latestRide.title || "ride"}`;
       const postRideId = `post-ride-${rideId}-${todayISO()}`;
-      if (!existing.has(postRideId)) {
+      const previousNotice = existing.get(postRideId);
+      if (!previousNotice || previousNotice.type === "post_ride_check") {
         existing.set(postRideId, {
           id: postRideId,
           type: "post_ride_check",
           target: "maintenance",
-          title: "ライド後チェック",
-          body: `${latestRide.title || "今日のライド"}のあとに、タイヤ・ブレーキ・チェーンを軽く確認しておきましょう。`,
+          title: "ライド後のかんたんチェック",
+          body: `「${latestRide.title || "今日のライド"}」の後は、タイヤ・ブレーキ・チェーンの状態を確認しましょう。`,
           time: "今日",
           color: "green",
           icon: "clipboard-check",
-          unread: true,
+          unread: previousNotice?.unread ?? true,
         });
       }
     }
     maintenanceItems.forEach((item) => {
-      if (!shouldNotifyMaintenanceItem(item)) return;
+      if (!["pending_check", "needs_service"].includes(item.status)) return;
       const notice = buildMaintenanceNotification(item);
+      const previousNotice = existing.get(notice.id);
+      if (previousNotice) {
+        existing.set(notice.id, { ...notice, unread: previousNotice.unread });
+        return;
+      }
+      if (!shouldNotifyMaintenanceItem(item)) return;
       existing.set(notice.id, notice);
       item.lastNotifiedAt = todayISO();
     });
@@ -2054,7 +2543,7 @@ function setupPhone(phone, initialTarget = "garage") {
     list.innerHTML = notificationQueue.length ? notificationQueue.slice().reverse().map((notice) => `
       <button class="notification-card ${notice.unread ? "unread" : ""} ${notice.color || "blue"}" type="button" data-target="${notice.target || "maintenance"}" data-notification-id="${notice.id}">
         <i data-lucide="${readableStatusIcon(notice.icon) || "bell"}"></i>
-        <div><h3>${notice.type === "periodic_check" ? `${garageName.trim() || DEFAULT_GARAGE_NAME} のメンテナンス確認` : notice.title}</h3><p>${notice.body}</p><time>${notice.time || "今日"}</time></div>
+        <div><h3>${notice.title}</h3><p>${notice.body}</p><time>${notice.time || "今日"}</time></div>
         <span></span>
         <i data-lucide="chevron-right"></i>
       </button>
@@ -2290,25 +2779,20 @@ function setupPhone(phone, initialTarget = "garage") {
 
   const startMainTabSwipe = (event) => {
     const startedOnNav = Boolean(event.target.closest(".bottom-nav"));
-    const startedOnScreen = Boolean(event.target.closest(".screen.active"))
-      || (Boolean(mainTabTransitionComplete) && !startedOnNav);
     completeMainTabPageTransition();
     if (!event.isPrimary || event.button > 0 || !bottomNav || !MAIN_TAB_ORDER.includes(activeScreenTarget)) return false;
     if (phone.querySelector(".bottom-sheet.active, .modal-backdrop.active")) return false;
-    if (!startedOnNav && !startedOnScreen) return false;
-    if (startedOnScreen && event.target.closest('input, textarea, select, [contenteditable="true"], .js-bike-photo-crop-frame, .reorder-handle, .bike-management-handle, .detail-tabs, .filter-tabs, .segment-control, .cost-section-tabs, .cost-bike-tabs, .cost-category-tabs, .maintenance-bike-tabs, .cost-sparkline, .bar-chart')) return false;
+    // Main sections can only be changed from the bottom tab bar.
+    if (!startedOnNav) return false;
 
     const startIndex = Math.max(0, MAIN_TAB_ORDER.indexOf(activeScreenTarget));
     const navRect = bottomNav.getBoundingClientRect();
     const cellWidth = Math.max(1, (navRect.width - 16) / MAIN_TAB_ORDER.length);
-    const pageWidth = Math.max(1, phone.clientWidth);
     const navMetrics = mainNavIndicatorMetrics();
-    const initialPosition = startedOnNav
-      ? Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, (event.clientX - navRect.left - 8) / cellWidth - .5))
-      : startIndex;
+    const initialPosition = Math.min(MAIN_TAB_ORDER.length - 1, Math.max(0, (event.clientX - navRect.left - 8) / cellWidth - .5));
     mainTabSwipe = {
       pointerId: event.pointerId,
-      source: startedOnNav ? "nav" : "screen",
+      source: "nav",
       startX: event.clientX,
       startY: event.clientY,
       lastX: event.clientX,
@@ -2317,7 +2801,6 @@ function setupPhone(phone, initialTarget = "garage") {
       initialPosition,
       position: initialPosition,
       cellWidth,
-      pageWidth,
       navMetrics,
       previewIndex: startIndex,
       horizontal: false,
@@ -2475,6 +2958,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (target === "settings-part-cycles") renderSettingsPartCyclesScreen();
     if (target === "settings-units") renderSettingsUnitsScreen();
     if (target === "settings-theme") renderSettingsThemeScreen();
+    if (target === "album") renderAlbum();
     if (!skipSheetClose) closeAllSheets();
     [...phone.querySelectorAll(".screen")].forEach((screen) => {
       screen.classList.toggle("active", screen === nextScreen);
@@ -2486,6 +2970,7 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const handleBackNavigation = () => {
+    if (closeBikePhotoViewer()) return;
     if (closeTopSheet()) return;
     const previousScreen = screenHistory.pop();
     if (previousScreen) {
@@ -2522,11 +3007,15 @@ function setupPhone(phone, initialTarget = "garage") {
     .map((key) => [key, bikes[key]])
     .sort((a, b) => (a[1]?.status === "sold" ? 1 : 0) - (b[1]?.status === "sold" ? 1 : 0));
 
-  const renderBikeFilterTabs = ({ activeKey = "all", allAttribute, bikeAttribute }) => {
-    const entries = orderedBikeEntries();
-    const allButton = `<button class="${activeKey === "all" ? "active" : ""}" ${allAttribute}="all" data-bike-filter-static="true" type="button">全体</button>`;
-    const bikeButton = ([bikeId, bike]) => `<button class="${activeKey === bikeId ? "active" : ""}" ${bikeAttribute}="${escapeHtml(bikeId)}" data-bike-filter-item="${escapeHtml(bikeId)}" type="button">${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`;
-    const menuButton = ([bikeId, bike]) => `<button class="${activeKey === bikeId ? "active" : ""}" ${bikeAttribute}="${escapeHtml(bikeId)}" data-bike-filter-menu-item="${escapeHtml(bikeId)}" type="button" hidden>${escapeHtml(displayBikeName(bikeId, bike.name))}</button>`;
+  const renderBikeFilterTabs = ({ activeKey = "all", allAttribute, bikeAttribute, includeCommon = false }) => {
+    const entries = includeCommon
+      ? [["common", { name: "共通費" }], ...orderedBikeEntries()]
+      : orderedBikeEntries();
+    const chipState = (key) => `aria-pressed="${activeKey === key ? "true" : "false"}"`;
+    const allButton = `<button class="${activeKey === "all" ? "active" : ""}" ${allAttribute}="all" data-bike-filter-static="true" type="button" ${chipState("all")}>全体</button>`;
+    const entryLabel = ([bikeId, bike]) => bikeId === "common" ? "共通費" : displayBikeName(bikeId, bike.name);
+    const bikeButton = (entry) => `<button class="${activeKey === entry[0] ? "active" : ""}" ${bikeAttribute}="${escapeHtml(entry[0])}" data-bike-filter-item="${escapeHtml(entry[0])}" type="button" ${chipState(entry[0])}>${escapeHtml(entryLabel(entry))}</button>`;
+    const menuButton = (entry) => `<button class="${activeKey === entry[0] ? "active" : ""}" ${bikeAttribute}="${escapeHtml(entry[0])}" data-bike-filter-menu-item="${escapeHtml(entry[0])}" type="button" ${chipState(entry[0])} hidden>${escapeHtml(entryLabel(entry))}</button>`;
     return `
       ${allButton}
       ${entries.map(bikeButton).join("")}
@@ -2618,7 +3107,8 @@ function setupPhone(phone, initialTarget = "garage") {
     .filter((item) => costViewFilter === "all" || item.bikeId === costViewFilter)
     .filter((item) => !includeYear || costDateYear(item) === costViewYear);
   const sumCostItems = (items) => items.reduce((sum, item) => sum + costAmount(item), 0);
-  const activeCostBikeName = () => costViewFilter === "all" ? "全体" : displayBikeName(costViewFilter, bikes[costViewFilter]?.name);
+  const activeCostBikeName = () => costViewFilter === "all" ? "全体" : costBikeLabel(costViewFilter);
+  const costBikeLabel = (bikeId) => bikeId === "common" ? "共通費" : displayBikeName(bikeId, bikes[bikeId]?.name);
   const costDistanceKm = () => {
     const entries = costViewFilter === "all" ? orderedBikeEntries() : [[costViewFilter, bikes[costViewFilter]]];
     return entries.reduce((sum, [, bike]) => sum + parseNumber(bike?.distance), 0);
@@ -2668,17 +3158,50 @@ function setupPhone(phone, initialTarget = "garage") {
     if (["accessories", "tools", "custom"].includes(category)) return "custom";
     return "other";
   };
-  const costRecordCategoryOptions = [
-    ["all", "すべて"],
-    ["consumables", "消耗品"],
-    ["labor", "工賃"],
-    ["custom", "カスタム"],
-    ["other", "その他"],
-  ];
-  const costRecordCategoryLabel = (value = "all") => costRecordCategoryOptions.find(([key]) => key === value)?.[1] || "すべて";
-  const filteredCostRecordItems = (items) => costRecordCategoryFilter === "all"
-    ? items
-    : items.filter((item) => costRecordCategoryGroup(item.category) === costRecordCategoryFilter);
+  const costRecordCategoryOptions = [["all", "すべて"], ...COST_CATEGORIES.map(([value, label]) => [value, label])];
+  const costRecordCategoryLabel = (value = "all") => costRecordCategoryOptions.find(([key]) => key === value)?.[1]
+    || costCategoryMeta(value)[1]
+    || "すべて";
+  const currentCostRecordFilterState = () => ({
+    category: costRecordCategoryFilter,
+    bike: costViewFilter,
+    part: costRecordFilters.part,
+    month: Number(costRecordFilters.month) || 0,
+    min: costRecordFilters.min,
+    max: costRecordFilters.max,
+  });
+  const costRecordMatchesFilters = (item, filters = currentCostRecordFilterState()) => {
+    const categoryMatches = filters.category === "all"
+      || item.category === filters.category || costRecordCategoryGroup(item.category) === filters.category;
+    const part = item.relatedPart || item.part || "";
+    const partMatches = filters.part === "all" || part === filters.part;
+    const amount = costAmount(item);
+    return categoryMatches && partMatches && (!filters.month || costDateMonth(item) === Number(filters.month))
+      && (!filters.min || amount >= Number(filters.min))
+      && (!filters.max || amount <= Number(filters.max));
+  };
+  const filteredCostRecordItems = (items, filters = currentCostRecordFilterState()) => items.filter((item) => costRecordMatchesFilters(item, filters));
+  const costItemMatchesSearch = (item, searchQuery = "") => {
+    if (!searchQuery) return true;
+    const [, categoryLabel] = costCategoryMeta(item.category);
+    return [item.title, item.memo, item.store, categoryLabel, costBikeLabel(item.bikeId), costAmount(item)]
+      .some((value) => String(value ?? "").toLocaleLowerCase("ja").includes(searchQuery));
+  };
+  const resetCostRecordFilters = ({ includeBike = true } = {}) => {
+    costRecordCategoryFilter = "all";
+    costRecordFilters = { part: "all", min: "", max: "", month: 0 };
+    selectedCostOverviewMonth = null;
+    if (includeBike) costViewFilter = "all";
+  };
+  const costActiveFilterEntries = () => [
+    costViewFilter !== "all" ? ["bike", activeCostBikeName()] : null,
+    costRecordCategoryFilter !== "all" ? ["category", costRecordCategoryLabel(costRecordCategoryFilter)] : null,
+    costRecordFilters.part !== "all" ? ["part", costPartLabel(costRecordFilters.part)] : null,
+    costRecordFilters.month ? ["month", `${costRecordFilters.month}月`] : null,
+    costRecordFilters.min || costRecordFilters.max
+      ? ["amount", `${costRecordFilters.min || "0"}円〜${costRecordFilters.max || "上限なし"}`]
+      : null,
+  ].filter(Boolean);
   const costMonthState = (month, year = costViewYear) => {
     const currentYear = Number(todayISO().slice(0, 4));
     const currentMonth = Number(todayISO().slice(5, 7));
@@ -2730,7 +3253,7 @@ function setupPhone(phone, initialTarget = "garage") {
       const [, categoryLabel] = costCategoryMeta(item.category);
       return `
         <article class="cost-record-card js-cost-detail" data-cost-id="${escapeHtml(item.id)}" role="button" tabindex="0">
-          <div><time>${formatDisplayDate(item.date, unitSettings.dateFormat)}</time><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(categoryLabel)} ・ ${escapeHtml(displayBikeName(item.bikeId, bikes[item.bikeId]?.name))}</p></div>
+          <div><time>${formatDisplayDate(item.date, unitSettings.dateFormat)}</time><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(costBikeLabel(item.bikeId))} ・ ${escapeHtml(categoryLabel)}</p></div>
           <strong>${formatCurrency(costAmount(item), unitSettings)}</strong>
           <button class="icon-button subtle-icon js-cost-menu" data-cost-id="${escapeHtml(item.id)}" type="button" aria-label="費用メニュー"><i data-lucide="more-horizontal"></i></button>
         </article>
@@ -2750,30 +3273,6 @@ function setupPhone(phone, initialTarget = "garage") {
     </article>
   `;
   }).join("");
-
-  const COST_OVERVIEW_DASHBOARD = {
-    total: 46820,
-    cumulative: 128400,
-    recordCount: 5,
-    periodLabel: "2025年 1月〜5月",
-    monthlyAverage: 3902,
-    perKm: 8.92,
-    targetBikes: "3台",
-    topCategory: "消耗品",
-    monthValues: [2100, 0, 8400, 3200, 33120, 0, 0, 0, 0, 0, 0, 0],
-    bikeRows: [
-      { name: "Termac SL7", amount: 30640, distanceKm: 5246, perKm: 5.84 },
-      { name: "AERO RS", amount: 18420, distanceKm: 3214, perKm: 5.73 },
-      { name: "CLIMB SL", amount: 12760, distanceKm: 1128, perKm: 11.31 },
-    ],
-    categoryRows: [
-      { label: "消耗品", percent: 45, amount: 21069 },
-      { label: "工賃", percent: 25, amount: 11705 },
-      { label: "工具", percent: 18, amount: 8428 },
-      { label: "アップグレード", percent: 8, amount: 3746 },
-      { label: "その他", percent: 4, amount: 1872 },
-    ],
-  };
 
   const costChartModeLabels = {
     monthly: "月",
@@ -2795,7 +3294,7 @@ function setupPhone(phone, initialTarget = "garage") {
     </div>
   `;
   const renderCostSparkline = (values, labels, options = {}) => {
-    const { mode = "monthly", selectedMonth = 0 } = options;
+    const { mode = "monthly", selectedMonth = 0, counts = [] } = options;
     const max = Math.max(...values, 1);
     return `
       ${renderCostAxisLabels(max)}
@@ -2804,8 +3303,13 @@ function setupPhone(phone, initialTarget = "garage") {
         const state = mode === "monthly" ? costMonthState(month) : (index === values.length - 1 ? "current" : "past");
         const isFuture = mode === "monthly" && state === "future";
         const isZeroPast = mode === "monthly" && !isFuture && value <= 0;
+        const recordCount = counts[index] || 0;
         const displayValue = isFuture ? "-" : formatCurrency(value, unitSettings);
-        const title = `${labels[index]}: ${displayValue}`;
+        const title = isFuture
+          ? `${labels[index]}: 未到来のためデータ対象外`
+          : isZeroPast
+            ? `${labels[index]}: 支出なし（0円・記録${recordCount}件）`
+            : `${labels[index]}: ${displayValue}・記録${recordCount}件`;
         const height = isFuture || isZeroPast ? 8 : Math.max(value ? 18 : 8, Math.round((value / max) * 100));
         const className = [
           "cost-sparkline-bar",
@@ -2815,7 +3319,9 @@ function setupPhone(phone, initialTarget = "garage") {
           isZeroPast ? "is-zero-past" : "",
         ].filter(Boolean).join(" ");
         const shouldShowAmount = selectedMonth === month || (mode === "monthly" && state === "current" && value > 0);
-        const amountLabel = isZeroPast ? `<span class="cost-sparkline-zero-label">支出なし</span>` : shouldShowAmount ? `<b>${displayValue}</b>` : "";
+        const amountLabel = selectedMonth === month && isZeroPast
+          ? `<span class="cost-sparkline-zero-label">支出なし</span>`
+          : shouldShowAmount ? `<b>${displayValue}</b>` : "";
         if (mode !== "monthly") return `<span class="${className}" title="${escapeHtml(title)}" style="--h:${height}%">${amountLabel}</span>`;
         return `<button class="${className}" type="button" data-cost-overview-month="${month}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" style="--h:${height}%">${amountLabel}</button>`;
       }).join("")}
@@ -2843,31 +3349,45 @@ function setupPhone(phone, initialTarget = "garage") {
         values,
       };
     }
-    const values = COST_OVERVIEW_DASHBOARD.monthValues.slice(0, 5);
+    const values = monthlyCostTotals(yearItems);
     return {
       title: "月別コスト推移",
       labels: values.map((_, index) => `${index + 1}月`),
       values,
     };
   };
-  const renderCostBikeBreakdown = (rows) => {
-    const max = Math.max(...rows.map((row) => row.amount), 1);
-    return rows.map((row, index) => `
-      <button class="cost-bike-row" type="button" aria-label="${escapeHtml(row.name)} の費用詳細">
+  const renderCostBikeBreakdown = (rows, total, items) => {
+    if (!rows.length) return `<div class="cost-inline-empty"><i data-lucide="bike"></i><span>この年の費用記録はありません</span></div>`;
+    return rows.map((row) => {
+      const bikeDistance = parseNumber(bikes[row.id]?.distance);
+      const percent = total ? Math.round((row.amount / total) * 100) : 0;
+      const perKm = bikeDistance > 0 ? formatCostPerDistance(row.amount / bikeDistance, unitSettings) : "距離未登録";
+      return `
+      <button class="cost-bike-row" type="button" data-cost-record-bike="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.name)}の記録一覧を表示" style="--percent:${percent}%">
         <span class="cost-bike-row-head"><strong>${escapeHtml(row.name)}</strong><span>${formatCurrency(row.amount, unitSettings)}</span></span>
-        <span class="cost-bike-bar" aria-hidden="true"><span class="cost-bike-bar-fill tone-${index + 1}" style="--w:${Math.round((row.amount / max) * 100)}%"></span></span>
+        <small>${percent}% ・ ${perKm}</small>
       </button>
-    `).join("");
+    `;
+    }).join("");
   };
-  const renderCostCategoryBreakdown = (rows) => rows.map((row, index) => `
-    <article class="cost-category-row">
-      <div><span class="cost-category-dot tone-${index + 1}" aria-hidden="true"></span><strong>${escapeHtml(row.label)}</strong></div>
-      <span>${formatCurrency(row.amount, unitSettings)}</span>
-    </article>
-  `).join("");
+  const renderCostCategoryBreakdown = (rows, total) => rows.length ? rows.map((row) => `
+      <button class="cost-category-row" type="button" data-cost-record-category="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.label)}の記録一覧を表示" style="--percent:${total ? Math.round(row.amount / total * 100) : 0}%">
+        <div><strong>${escapeHtml(row.label)}</strong><small>${total ? Math.round(row.amount / total * 100) : 0}% ・ ${row.count}件</small></div>
+        <span>${formatCurrency(row.amount, unitSettings)}</span>
+      </button>
+    `).join("") : `<div class="cost-inline-empty"><i data-lucide="receipt-japanese-yen"></i><span>内訳は記録後に表示されます</span></div>`;
+  const renderCostPartBreakdown = (rows, total) => rows.length ? rows.map((row) => `
+    <button class="cost-category-row" type="button" data-cost-record-part="${escapeHtml(row.id)}" aria-label="${escapeHtml(row.label)}の記録一覧を表示" style="--percent:${total ? Math.round(row.amount / total * 100) : 0}%"><div><strong>${escapeHtml(row.label)}</strong><small>${total ? Math.round(row.amount / total * 100) : 0}% ・ ${row.count}件</small></div><span>${formatCurrency(row.amount, unitSettings)}</span></button>
+  `).join("") : `<div class="cost-inline-empty"><i data-lucide="settings-2"></i><span>パーツに紐づく費用はまだありません</span></div>`;
 
-  const renderCostRecordGroups = (items) => {
-    const sorted = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const renderCostRecordGroups = (items, hasActiveQuery = false) => {
+    const sorters = {
+      "date-desc": (a, b) => String(b.date).localeCompare(String(a.date)),
+      "date-asc": (a, b) => String(a.date).localeCompare(String(b.date)),
+      "amount-desc": (a, b) => costAmount(b) - costAmount(a),
+      "amount-asc": (a, b) => costAmount(a) - costAmount(b),
+    };
+    const sorted = [...items].sort(sorters[costRecordSort] || sorters["date-desc"]);
     const groups = new Map();
     sorted.forEach((item) => {
       const key = String(item.date || "").slice(0, 7) || `${costViewYear}-01`;
@@ -2883,7 +3403,9 @@ function setupPhone(phone, initialTarget = "garage") {
           <div>${renderCostRecordList(groupItems)}</div>
         </section>
       `;
-    }).join("") || `<div class="empty-state compact-empty"><h3>まだ費用記録がありません</h3><p>追加ボタンからパーツ代や工賃を記録できます。</p></div>`;
+    }).join("") || (hasActiveQuery
+      ? `<div class="empty-state compact-empty cost-filter-empty"><i data-lucide="search-x"></i><h3>条件に合う記録がありません</h3><p>絞り込みを減らすか、検索語を変えてください。</p><button class="secondary-action js-cost-filters-clear" type="button">条件をすべて解除</button></div>`
+      : `<div class="empty-state compact-empty"><h3>まだ費用記録がありません</h3><p>追加ボタンからパーツ代や工賃を記録できます。</p></div>`);
   };
 
   const costRecordFilterSheetHtml = () => `
@@ -2892,7 +3414,7 @@ function setupPhone(phone, initialTarget = "garage") {
         <h3>カテゴリ</h3>
         <div class="cost-filter-options">
           ${costRecordCategoryOptions.map(([value, label]) => `
-            <button class="${costRecordCategoryFilter === value ? "active" : ""}" type="button" data-cost-filter-choice="category" data-value="${value}">
+            <button class="${costRecordCategoryFilter === value ? "active" : ""}" type="button" data-cost-filter-choice="category" data-value="${value}" aria-pressed="${costRecordCategoryFilter === value}">
               <span>${label}</span>
               <i data-lucide="check"></i>
             </button>
@@ -2902,26 +3424,79 @@ function setupPhone(phone, initialTarget = "garage") {
       <section>
         <h3>バイク</h3>
         <div class="cost-filter-options">
-          <button class="${costViewFilter === "all" ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="all">
+          <button class="${costViewFilter === "all" ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="all" aria-pressed="${costViewFilter === "all"}">
             <span>全体</span>
             <i data-lucide="check"></i>
           </button>
+          <button class="${costViewFilter === "common" ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="common" aria-pressed="${costViewFilter === "common"}">
+            <span>共通費</span>
+            <i data-lucide="check"></i>
+          </button>
           ${orderedBikeEntries().map(([bikeId, bike]) => `
-            <button class="${costViewFilter === bikeId ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="${escapeHtml(bikeId)}">
+            <button class="${costViewFilter === bikeId ? "active" : ""}" type="button" data-cost-filter-choice="bike" data-value="${escapeHtml(bikeId)}" aria-pressed="${costViewFilter === bikeId}">
               <span>${escapeHtml(displayBikeName(bikeId, bike.name))}</span>
               <i data-lucide="check"></i>
             </button>
           `).join("")}
         </div>
       </section>
+      <section>
+        <h3>パーツ</h3>
+        <div class="cost-filter-options">
+          <button class="${costRecordFilters.part === "all" ? "active" : ""}" type="button" data-cost-filter-choice="part" data-value="all" aria-pressed="${costRecordFilters.part === "all"}"><span>すべて</span><i data-lucide="check"></i></button>
+          ${costPartOptionsForForm().map((part) => `<button class="${costRecordFilters.part === part ? "active" : ""}" type="button" data-cost-filter-choice="part" data-value="${escapeHtml(part)}" aria-pressed="${costRecordFilters.part === part}"><span>${escapeHtml(part)}</span><i data-lucide="check"></i></button>`).join("")}
+        </div>
+      </section>
+      <section>
+        <h3>期間</h3>
+        <div class="cost-filter-options cost-month-filter-options">
+          <button class="${!costRecordFilters.month ? "active" : ""}" type="button" data-cost-filter-choice="month" data-value="0" aria-pressed="${!costRecordFilters.month}"><span>年すべて</span><i data-lucide="check"></i></button>
+          ${Array.from({ length: costViewYear === Number(todayISO().slice(0, 4)) ? Number(todayISO().slice(5, 7)) : 12 }, (_, index) => index + 1).map((month) => `<button class="${Number(costRecordFilters.month) === month ? "active" : ""}" type="button" data-cost-filter-choice="month" data-value="${month}" aria-pressed="${Number(costRecordFilters.month) === month}"><span>${month}月</span><i data-lucide="check"></i></button>`).join("")}
+        </div>
+      </section>
+      <section class="cost-amount-filter"><h3>金額範囲</h3><div><label>下限<input name="costMin" type="number" min="0" inputmode="numeric" value="${escapeHtml(costRecordFilters.min)}" placeholder="0"><span>円以上</span></label><label>上限<input name="costMax" type="number" min="0" inputmode="numeric" value="${escapeHtml(costRecordFilters.max)}" placeholder="指定なし"><span>円以下</span></label></div><p class="cost-filter-validation" data-cost-filter-validation role="alert" hidden>下限は上限以下にしてください。</p></section>
+      <p class="cost-filter-preview" data-cost-filter-preview aria-live="polite"></p>
       <footer>
         <button class="text-action js-cost-filter-reset" type="button">リセット</button>
-        <button class="primary-action compact js-cost-filter-apply" type="button">適用する</button>
+        <button class="primary-action compact js-cost-filter-apply" type="button">結果を表示</button>
       </footer>
     </div>
   `;
 
-  const openCostRecordFilterSheet = () => openDynamicSheet("cost-record-filter", "絞り込み", costRecordFilterSheetHtml(), "cost-filter-sheet");
+  const costFilterStateFromSheet = (sheet) => ({
+    category: sheet?.querySelector('[data-cost-filter-choice="category"].active')?.dataset.value || "all",
+    bike: sheet?.querySelector('[data-cost-filter-choice="bike"].active')?.dataset.value || "all",
+    part: sheet?.querySelector('[data-cost-filter-choice="part"].active')?.dataset.value || "all",
+    month: Number(sheet?.querySelector('[data-cost-filter-choice="month"].active')?.dataset.value || 0),
+    min: sheet?.querySelector('[name="costMin"]')?.value || "",
+    max: sheet?.querySelector('[name="costMax"]')?.value || "",
+  });
+  const updateCostFilterPreview = (sheet = phone.querySelector('.cost-filter-sheet [data-cost-filter-preview]')?.closest(".cost-filter-sheet-body")) => {
+    if (!sheet) return;
+    const filters = costFilterStateFromSheet(sheet);
+    const invalidRange = Boolean(filters.min && filters.max && Number(filters.min) > Number(filters.max));
+    const validation = sheet.querySelector("[data-cost-filter-validation]");
+    const applyButton = sheet.querySelector(".js-cost-filter-apply");
+    if (validation) validation.hidden = !invalidRange;
+    if (applyButton) applyButton.disabled = invalidRange;
+    if (invalidRange) {
+      if (applyButton) applyButton.textContent = "金額範囲を確認";
+      return;
+    }
+    const searchQuery = String(phone.querySelector('.screen[data-screen="costs"] .cost-search input')?.value || "").trim().toLocaleLowerCase("ja");
+    const items = collectCostData()
+      .filter((item) => costDateYear(item) === costViewYear)
+      .filter((item) => filters.bike === "all" || item.bikeId === filters.bike)
+      .filter((item) => costRecordMatchesFilters(item, filters))
+      .filter((item) => costItemMatchesSearch(item, searchQuery));
+    const preview = sheet.querySelector("[data-cost-filter-preview]");
+    if (preview) preview.textContent = `${items.length}件 ・ 合計 ${formatCurrency(sumCostItems(items), unitSettings)}`;
+    if (applyButton) applyButton.textContent = `${items.length}件を表示`;
+  };
+  const openCostRecordFilterSheet = () => {
+    openDynamicSheet("cost-record-filter", "記録を絞り込む", costRecordFilterSheetHtml(), "cost-filter-sheet");
+    updateCostFilterPreview(phone.querySelector('.cost-filter-sheet .cost-filter-sheet-body'));
+  };
 
   const costAnalysisItems = [
     ["parts", "パーツ別維持費", "どのパーツに費用が多くかかっているか", "settings", "blue"],
@@ -3013,7 +3588,7 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const setCostView = (key = "all") => {
-    costViewFilter = bikes[key] || key === "all" ? key : "all";
+    costViewFilter = bikes[key] || key === "all" || key === "common" ? key : "all";
     const screen = phone.querySelector('[data-screen="costs"]');
     if (!screen) return;
     const tabs = screen.querySelector(".cost-bike-tabs");
@@ -3022,18 +3597,21 @@ function setupPhone(phone, initialTarget = "garage") {
         activeKey: costViewFilter,
         allAttribute: "data-cost-filter",
         bikeAttribute: "data-cost-filter",
+        includeCommon: true,
       });
       scheduleBikeFilterLayout();
     }
     const yearItems = filteredCostItems(true);
-    const allYearItems = collectCostData().filter((item) => costDateYear(item) === costViewYear);
+    const allYearItems = yearItems;
     const month = Number(todayISO().slice(5, 7));
     const monthlyItems = yearItems.filter((item) => costDateMonth(item) === month);
     const yearlyTotal = sumCostItems(yearItems);
     const monthlyTotal = sumCostItems(monthlyItems);
-    const perKm = yearlyTotal / Math.max(1, costDistanceKm());
-    const projected = monthlyTotal ? monthlyTotal * 12 : yearlyTotal;
-    const monthlyAverage = yearlyTotal ? yearlyTotal / 12 : 0;
+    const distanceForSelection = costDistanceKm();
+    const perKm = distanceForSelection > 0 ? yearlyTotal / distanceForSelection : 0;
+    const currentYear = Number(todayISO().slice(0, 4));
+    const elapsedMonths = costViewYear === currentYear ? month : 12;
+    const monthlyAverage = yearlyTotal ? yearlyTotal / Math.max(1, elapsedMonths) : 0;
     const categoryRows = aggregateCostMap(yearItems, (item) => item.category).map(([category, amount]) => {
       const [, label, icon] = costCategoryMeta(category);
       return [label, amount, icon];
@@ -3042,23 +3620,69 @@ function setupPhone(phone, initialTarget = "garage") {
     const bikeRows = aggregateCostMap(allYearItems, (item) => item.bikeId).map(([bikeId, amount]) => [displayBikeName(bikeId, bikes[bikeId]?.name), amount, "bike"]);
     const monthValues = monthlyCostTotals(yearItems);
     const activeName = activeCostBikeName();
-    const recordItems = filteredCostRecordItems(yearItems);
+    const searchQuery = String(screen.querySelector(".cost-search input")?.value || "").trim().toLocaleLowerCase("ja");
+    const recordItems = filteredCostRecordItems(yearItems).filter((item) => costItemMatchesSearch(item, searchQuery));
     screen.querySelector(".app-header h1").textContent = costViewFilter === "all" ? "維持費" : `${activeName} の維持費`;
-    screen.querySelector(".cost-lead").textContent = costViewFilter === "all" ? "" : `${activeName} 単体の維持費を表示しています`;
-    screen.querySelectorAll("[data-cost-section]").forEach((button) => button.classList.toggle("active", button.dataset.costSection === costSection));
-    screen.querySelectorAll("[data-cost-pane]").forEach((pane) => pane.classList.toggle("active", pane.dataset.costPane === costSection));
-    const overviewDashboard = COST_OVERVIEW_DASHBOARD;
+    screen.querySelector(".cost-lead").textContent = `${costViewYear}年・${costViewFilter === "all" ? "全バイク" : activeName}`;
+    const yearLabel = screen.querySelector("[data-cost-year-label]");
+    if (yearLabel) yearLabel.textContent = `${costViewYear}年`;
+    screen.querySelectorAll("[data-cost-year]").forEach((button) => {
+      button.disabled = Number(button.dataset.costYear) > 0 && costViewYear >= currentYear;
+    });
+    screen.querySelectorAll("[data-cost-section]").forEach((button) => {
+      const active = button.dataset.costSection === costSection;
+      button.classList.toggle("active", active);
+      if (button.getAttribute("role") === "tab") button.setAttribute("aria-selected", String(active));
+    });
+    screen.querySelectorAll("[data-cost-pane]").forEach((pane) => {
+      const active = pane.dataset.costPane === costSection;
+      pane.classList.toggle("active", active);
+      pane.hidden = !active;
+    });
+    const categoryDashboardRows = aggregateCostMap(yearItems, (item) => item.category).map(([category, amount]) => ({
+      id: category, label: costCategoryMeta(category)[1], amount,
+      count: yearItems.filter((item) => item.category === category).length,
+    }));
+    const bikeDashboardRows = aggregateCostMap(allYearItems, (item) => item.bikeId).map(([bikeId, amount]) => ({
+      id: bikeId,
+      name: costBikeLabel(bikeId),
+      amount,
+    }));
+    const partDashboardRows = aggregateCostMap(yearItems.filter((item) => item.relatedPart || item.part), (item) => item.relatedPart || item.part).map(([part, amount]) => ({
+      id: part, label: costPartLabel(part), amount,
+      count: yearItems.filter((item) => (item.relatedPart || item.part) === part).length,
+    }));
+    const periodEndMonth = costViewYear === currentYear ? month : 12;
+    const overviewDashboard = {
+      total: yearlyTotal,
+      recordCount: yearItems.length,
+      periodLabel: `${costViewYear}年 1月〜${periodEndMonth}月`,
+      monthlyAverage,
+      selectedMonth: month,
+      bikeRows: bikeDashboardRows,
+      categoryRows: categoryDashboardRows,
+    };
     const overviewGraph = costOverviewGraphModel(yearItems);
     const summaryCard = screen.querySelector(".cost-summary-card");
     if (summaryCard) {
+      const averageNote = summaryCard.querySelector('[data-cost-summary="average-note"]');
+      if (averageNote) averageNote.textContent = costViewYear === currentYear
+        ? `経過${elapsedMonths}か月平均`
+        : "12か月平均";
+      const perKmRange = summaryCard.querySelector('[data-cost-summary="per-km-range"]');
+      if (perKmRange) perKmRange.textContent = distanceForSelection > 0
+        ? `${costViewYear}年の走行距離 ${formatDistance(distanceForSelection, unitSettings, 0)} を使用`
+        : "走行記録がないため計算できません";
       summaryCard.querySelector(".cost-summary-head span").textContent = overviewDashboard.periodLabel;
       summaryCard.querySelector('[data-cost-summary="yearly"]').textContent = formatCurrency(overviewDashboard.total, unitSettings);
       summaryCard.querySelector('[data-cost-summary="records"]').textContent = `記録 ${overviewDashboard.recordCount}件`;
-      summaryCard.querySelector('[data-cost-summary="cumulative"]').textContent = formatCurrency(overviewDashboard.cumulative, unitSettings);
       summaryCard.querySelector('[data-cost-summary="average"]').textContent = formatCurrency(overviewDashboard.monthlyAverage, unitSettings);
-      summaryCard.querySelector('[data-cost-summary="per-km"]').textContent = formatCompactCostPerDistance(overviewDashboard.perKm, unitSettings);
-      summaryCard.querySelector('[data-cost-summary="target-bikes"]').textContent = overviewDashboard.targetBikes;
-      summaryCard.querySelector('[data-cost-summary="top-category"]').textContent = overviewDashboard.topCategory;
+      const previousTotal = sumCostItems(filteredCostItems(false).filter((item) => costDateYear(item) === costViewYear - 1 && costDateMonth(item) <= periodEndMonth));
+      const yoy = previousTotal ? ((yearlyTotal - previousTotal) / previousTotal) * 100 : null;
+      summaryCard.querySelector(".cost-summary-primary article:nth-child(2)").hidden = !previousTotal;
+      summaryCard.querySelector('[data-cost-summary="year-over-year"]').textContent = yoy === null ? "—" : `${yoy > 0 ? "+" : ""}${Math.round(yoy)}%`;
+      summaryCard.querySelector('[data-cost-summary="year-over-year-label"]').textContent = previousTotal ? `前年 ${formatCurrency(previousTotal, unitSettings)}` : "前年の記録なし";
+      summaryCard.querySelector('[data-cost-summary="per-km"]').textContent = yearlyTotal && distanceForSelection > 0 ? formatCostPerDistance(perKm, unitSettings) : "距離未登録";
     }
     const monthlyCard = screen.querySelector(".cost-monthly-card");
     if (monthlyCard) {
@@ -3078,38 +3702,78 @@ function setupPhone(phone, initialTarget = "garage") {
       monthlyCard.querySelector(".cost-sparkline").innerHTML = renderCostSparkline(overviewGraph.values, overviewGraph.labels, {
         mode: costViewMode,
         selectedMonth: selectedCostOverviewMonth,
+        counts: costViewMode === "monthly"
+          ? Array.from({ length: 12 }, (_, index) => yearItems.filter((item) => costDateMonth(item) === index + 1).length)
+          : overviewGraph.values.map(() => 0),
       });
       monthlyCard.querySelector(".cost-sparkline-labels").innerHTML = renderCostSparklineLabels(overviewGraph.labels);
+      const focusMonth = overviewDashboard.selectedMonth;
+      const focusItems = yearItems.filter((item) => costDateMonth(item) === focusMonth);
+      const focusLabel = costViewYear === currentYear ? "今月" : `${costViewYear}年${focusMonth}月`;
+      monthlyCard.querySelector("[data-cost-month-focus]").textContent = `${focusLabel} ${formatCurrency(sumCostItems(focusItems), unitSettings)} ・ ${focusItems.length}件`;
     }
     const overviewPane = screen.querySelector('[data-cost-pane="overview"]');
+    const emptyOverview = overviewPane?.querySelector(".cost-empty-overview");
+    if (!yearItems.length) {
+      overviewPane?.querySelectorAll(":scope > section").forEach((section) => { section.hidden = true; });
+      if (!emptyOverview) overviewPane?.insertAdjacentHTML("afterbegin", `<div class="cost-empty-overview"><i data-lucide="receipt-japanese-yen"></i><h2>まだ費用記録がありません</h2><p>パーツ代や整備費を追加すると、ここで年間の維持費を確認できます。</p><button class="primary-action js-cost-add" type="button"><i data-lucide="plus"></i>最初の費用を追加</button></div>`);
+    } else {
+      overviewPane?.querySelectorAll(":scope > section").forEach((section) => { section.hidden = false; });
+      emptyOverview?.remove();
+    }
     overviewPane?.querySelector(".cost-overview-month-records")?.remove();
     if (overviewPane && monthlyCard && selectedCostOverviewMonth) {
       const selectedOverviewItems = yearItems.filter((item) => costDateMonth(item) === selectedCostOverviewMonth);
       monthlyCard.insertAdjacentHTML("afterend", `
         <section class="cost-overview-month-records cost-month-records">
-          <header><h3>${selectedCostOverviewMonth}月の記録</h3><strong>${formatCurrency(sumCostItems(selectedOverviewItems), unitSettings)}</strong></header>
+          <header><h3>${selectedCostOverviewMonth}月の記録</h3><strong>${formatCurrency(sumCostItems(selectedOverviewItems), unitSettings)} ・ ${selectedOverviewItems.length}件</strong></header>
           <div class="cost-record-list">${renderCostRecordList(selectedOverviewItems, 0)}</div>
         </section>
       `);
     }
-    const bikeBreakdown = screen.querySelector(".cost-bike-breakdown-list");
-    if (bikeBreakdown) bikeBreakdown.innerHTML = renderCostBikeBreakdown(overviewDashboard.bikeRows);
-    const categoryBreakdown = screen.querySelector(".cost-category-breakdown-list");
-    if (categoryBreakdown) categoryBreakdown.innerHTML = renderCostCategoryBreakdown(overviewDashboard.categoryRows);
+    const breakdown = screen.querySelector(".cost-breakdown");
+    const breakdownList = screen.querySelector(".cost-breakdown-list");
+    const breakdownMarkup = {
+      bike: renderCostBikeBreakdown(overviewDashboard.bikeRows, yearlyTotal, yearItems),
+      category: renderCostCategoryBreakdown(overviewDashboard.categoryRows, yearlyTotal),
+      part: renderCostPartBreakdown(partDashboardRows, yearlyTotal),
+    };
+    if (breakdown) breakdown.hidden = !Object.values(breakdownMarkup).some((markup) => !markup.includes("cost-inline-empty"));
+    if (breakdownList) breakdownList.innerHTML = breakdownMarkup[costBreakdownMode];
+    screen.querySelectorAll("[data-cost-breakdown]").forEach((button) => button.classList.toggle("active", button.dataset.costBreakdown === costBreakdownMode));
     const overviewRecordList = [...screen.querySelectorAll('[data-cost-pane="overview"] .cost-record-list')]
       .find((list) => !list.closest(".cost-overview-month-records"));
     if (overviewRecordList) overviewRecordList.innerHTML = renderCostRecordList(yearItems.slice(0, 3));
-    screen.querySelector(".cost-record-group-list").innerHTML = renderCostRecordGroups(recordItems);
-    screen.querySelectorAll("[data-cost-filter]").forEach((button) => button.classList.toggle("active", button.dataset.costFilter === costViewFilter));
+    const recordGroupList = screen.querySelector(".cost-record-group-list");
+    const activeFilterEntries = costActiveFilterEntries();
+    const hasActiveRecordQuery = Boolean(activeFilterEntries.length || searchQuery);
+    if (recordGroupList) recordGroupList.innerHTML = renderCostRecordGroups(recordItems, hasActiveRecordQuery);
+    const recordResult = screen.querySelector(".cost-record-result");
+    if (recordResult) recordResult.textContent = `${recordItems.length}件 ・ 合計 ${formatCurrency(sumCostItems(recordItems), unitSettings)}`;
+    screen.querySelectorAll("[data-cost-filter]").forEach((button) => {
+      const active = button.dataset.costFilter === costViewFilter;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
     screen.querySelectorAll("[data-cost-record-category]").forEach((button) => button.classList.toggle("active", button.dataset.costRecordCategory === costRecordCategoryFilter));
     const activeFilters = screen.querySelector(".cost-active-filters");
     if (activeFilters) {
-      const filterLabels = [
-        costRecordCategoryFilter !== "all" ? costRecordCategoryLabel(costRecordCategoryFilter) : "",
-        costViewFilter !== "all" ? activeName : "",
-      ].filter(Boolean);
-      activeFilters.innerHTML = filterLabels.length ? filterLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join("") : "";
+      activeFilters.innerHTML = activeFilterEntries.length
+        ? `${activeFilterEntries.map(([key, label]) => `<button type="button" data-cost-filter-remove="${key}" aria-label="${escapeHtml(label)}を解除"><span>${escapeHtml(label)}</span><i data-lucide="x"></i></button>`).join("")}<button class="cost-filter-clear-all js-cost-filters-clear" type="button">すべて解除</button>`
+        : "";
     }
+    const sortLabel = { "date-desc": "新しい順", "date-asc": "古い順", "amount-desc": "金額が高い順", "amount-asc": "金額が低い順" }[costRecordSort];
+    screen.querySelector("[data-cost-sort-label]")?.replaceChildren(sortLabel);
+    const sortButton = screen.querySelector(".js-cost-sort");
+    if (sortButton) sortButton.setAttribute("aria-label", `並び替え：${sortLabel}`);
+    const filterCount = screen.querySelector("[data-cost-filter-count]");
+    if (filterCount) {
+      filterCount.textContent = String(activeFilterEntries.length);
+      filterCount.hidden = !activeFilterEntries.length;
+      filterCount.closest("button")?.classList.toggle("active", activeFilterEntries.length > 0);
+    }
+    const searchClear = screen.querySelector(".cost-search-clear");
+    if (searchClear) searchClear.hidden = !searchQuery;
     const analysisGrid = screen.querySelector(".cost-analysis-grid");
     if (analysisGrid) analysisGrid.innerHTML = renderCostAnalysisMenu();
     const analysisMenu = screen.querySelector(".cost-analysis-menu");
@@ -3123,6 +3787,64 @@ function setupPhone(phone, initialTarget = "garage") {
     window.lucide?.createIcons();
   };
 
+  const COST_SECTION_ORDER = ["overview", "records"];
+
+  const setCostSection = (section) => {
+    if (!COST_SECTION_ORDER.includes(section)) return;
+    costSection = section;
+    costAnalysisView = "menu";
+    setCostView(costViewFilter);
+  };
+
+  const startCostSwipe = (event) => {
+    const costScreen = event.target.closest('[data-screen="costs"].active');
+    if (!costScreen || !event.isPrimary || event.button > 0) return false;
+    if (event.target.closest('.cost-section-tabs, button, a, input, select, textarea, [contenteditable="true"], .bottom-sheet, .modal-backdrop, .cost-sparkline, .bar-chart')) return false;
+    costSwipe = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      target: event.target instanceof Element ? event.target : costScreen,
+      moved: false,
+      captured: false,
+    };
+    return true;
+  };
+
+  const updateCostSwipe = (event) => {
+    if (!costSwipe || costSwipe.pointerId !== event.pointerId) return;
+    const dx = event.clientX - costSwipe.startX;
+    const dy = event.clientY - costSwipe.startY;
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+    if (Math.abs(dy) > Math.abs(dx) * 1.1) {
+      costSwipe = null;
+      return;
+    }
+    if (!costSwipe.captured) {
+      phone.setPointerCapture?.(event.pointerId);
+      costSwipe.captured = true;
+    }
+    costSwipe.moved = true;
+    event.preventDefault();
+  };
+
+  const finishCostSwipe = (event, cancelled = false) => {
+    if (!costSwipe || costSwipe.pointerId !== event.pointerId) return;
+    const swipe = costSwipe;
+    costSwipe = null;
+    if (phone.hasPointerCapture?.(event.pointerId)) phone.releasePointerCapture(event.pointerId);
+    if (cancelled || !swipe.moved) return;
+    const dx = event.clientX - swipe.startX;
+    const dy = event.clientY - swipe.startY;
+    suppressMainTabClickUntil = performance.now() + 450;
+    suppressMainTabClickTarget = swipe.target;
+    // A deliberately short 30px gesture keeps the two maintenance-cost views quick to reach.
+    if (Math.abs(dx) < 30 || Math.abs(dx) <= Math.abs(dy) * 1.1) return;
+    const currentIndex = COST_SECTION_ORDER.indexOf(costSection);
+    const nextIndex = Math.max(0, Math.min(COST_SECTION_ORDER.length - 1, currentIndex + (dx < 0 ? 1 : -1)));
+    if (nextIndex !== currentIndex) setCostSection(COST_SECTION_ORDER[nextIndex]);
+  };
+
   const findCostItem = (costId) => collectCostData().find((item) => item.id === costId);
   const persistCosts = () => {
     costsData = collectCostData();
@@ -3132,18 +3854,24 @@ function setupPhone(phone, initialTarget = "garage") {
     renderDetailHistory(currentBikeId);
     setCostView(costViewFilter);
   };
+  const costPartOptionsForForm = () => [...new Set([
+    ...COST_PART_OPTIONS.map(([, label]) => label),
+    ...bikeComponents.map((part) => String(part?.name || "").trim()).filter(Boolean),
+  ])];
   const costFormHtml = (item = null, duplicate = false, bikeId = "") => {
     const selectedBike = item?.bikeId || (bikeId && bikes[bikeId] ? bikeId : (costViewFilter !== "all" ? costViewFilter : preferredBikeId));
     const category = item?.category || "parts";
     return `
       <div class="form-grid cost-form-sheet" data-cost-id="${duplicate ? "" : escapeHtml(item?.id || "")}">
-        <label class="form-field"><span>日付</span><input name="date" type="date" value="${escapeHtml(item?.date || todayISO())}"></label>
-        <label class="form-field"><span>対象バイク</span><select name="bikeId">${orderedBikeEntries().map(([key, bike]) => `<option value="${escapeHtml(key)}" ${key === selectedBike ? "selected" : ""}>${escapeHtml(displayBikeName(key, bike.name))}</option>`).join("")}</select></label>
-        <label class="form-field"><span>カテゴリ</span><select name="category">${COST_CATEGORIES.map(([value, label]) => `<option value="${value}" ${value === category ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-        <label class="form-field"><span>関連パーツ</span><select name="relatedPart"><option value="">未指定</option>${COST_PART_OPTIONS.map(([value, label]) => `<option value="${label}" ${label === (item?.relatedPart || item?.part) ? "selected" : ""}>${label}</option>`).join("")}</select></label>
-        <label class="form-field full"><span>タイトル</span><input name="title" value="${escapeHtml(duplicate ? `${item?.title || ""} コピー`.trim() : item?.title || "")}" placeholder="例：チェーン交換"></label>
-        <label class="form-field"><span>金額</span><input name="amount" type="number" min="0" step="1" inputmode="numeric" value="${item ? costAmount(item) : ""}" placeholder="3200"></label>
+        <label class="form-field"><span>日付 <small>必須</small></span><input name="date" type="date" required value="${escapeHtml(item?.date || todayISO())}"></label>
+        <label class="form-field"><span>対象バイク <small>必須</small></span><select name="bikeId" required><option value="common" ${selectedBike === "common" ? "selected" : ""}>共通費</option>${orderedBikeEntries().map(([key, bike]) => `<option value="${escapeHtml(key)}" ${key === selectedBike ? "selected" : ""}>${escapeHtml(displayBikeName(key, bike.name))}</option>`).join("")}</select></label>
+        <label class="form-field"><span>カテゴリ <small>必須</small></span><select name="category" required>${COST_CATEGORIES.map(([value, label]) => `<option value="${value}" ${value === category ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+        <label class="form-field"><span>対象パーツ</span><select name="relatedPart"><option value="">未指定</option>${costPartOptionsForForm().map((label) => `<option value="${escapeHtml(label)}" ${label === (item?.relatedPart || item?.part) ? "selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select></label>
+        <label class="form-field full"><span>内容 <small>必須</small></span><input name="title" required value="${escapeHtml(duplicate ? `${item?.title || ""} コピー`.trim() : item?.title || "")}" placeholder="例：チェーン交換"></label>
+        <label class="form-field"><span>金額 <small>必須</small></span><input name="amount" required type="number" min="1" step="1" inputmode="numeric" value="${item ? costAmount(item) : ""}" placeholder="3200"></label>
+        <label class="form-field"><span>店舗 <small>任意</small></span><input name="store" value="${escapeHtml(item?.store || "")}" placeholder="例：サイクルショップ"></label>
         <label class="form-field full"><span>メモ</span><textarea name="memo" placeholder="購入店、型番、作業内容など">${escapeHtml(item?.memo || "")}</textarea></label>
+        <label class="form-field full receipt-field"><span>レシート画像</span><input class="js-cost-receipt-file" type="file" accept="image/*"><small data-cost-receipt-name>${item?.receiptName ? escapeHtml(item.receiptName) : "任意・画像はこの端末に保存されます"}</small></label>
         <div class="sheet-actions full">
           <button class="primary-action js-save-cost" type="button">保存する</button>
           <button class="danger-action js-close-sheet" type="button">キャンセル</button>
@@ -3180,7 +3908,10 @@ function setupPhone(phone, initialTarget = "garage") {
       baseAmountJPY: amount,
       originalAmount: amount,
       originalCurrency: "JPY",
+      store: data.store || "",
       memo: data.memo || "",
+      receiptImage: form.dataset.receiptImage || existing?.receiptImage || "",
+      receiptName: form.dataset.receiptName || existing?.receiptName || "",
       source: existing?.source || "cost",
     };
     costsData = existing
@@ -3200,7 +3931,16 @@ function setupPhone(phone, initialTarget = "garage") {
     });
     closeAllSheets();
     persistCosts();
-    showToast(existing ? "費用記録を更新しました" : "費用を記録しました");
+    if (existing) return showToast("費用記録を更新しました");
+    recentlyDeletedCost = record;
+    lastCostUndoAction = "create";
+    const toast = phone.querySelector(".toast");
+    if (toast) {
+      toast.innerHTML = `費用を記録しました <button class="js-cost-undo" type="button">元に戻す</button>`;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.classList.remove("show"); recentlyDeletedCost = null; }, 6000);
+    }
   };
   const openCostDetailSheet = (costId) => {
     const item = findCostItem(costId);
@@ -3211,11 +3951,13 @@ function setupPhone(phone, initialTarget = "garage") {
         <div class="cost-detail-amount">${formatCurrency(costAmount(item), unitSettings)}</div>
         <div class="bike-info-list">
           <article><span>日付</span><strong>${formatDisplayDate(item.date, unitSettings.dateFormat)}</strong></article>
-          <article><span>対象バイク</span><strong>${escapeHtml(displayBikeName(item.bikeId, bikes[item.bikeId]?.name))}</strong></article>
+          <article><span>対象バイク</span><strong>${item.bikeId === "common" ? "共通費" : escapeHtml(displayBikeName(item.bikeId, bikes[item.bikeId]?.name))}</strong></article>
           <article><span>カテゴリ</span><strong>${escapeHtml(categoryLabel)}</strong></article>
           <article><span>関連パーツ</span><strong>${escapeHtml(item.relatedPart || item.part || "未指定")}</strong></article>
+          ${item.store ? `<article><span>店舗</span><strong>${escapeHtml(item.store)}</strong></article>` : ""}
         </div>
         ${item.memo ? `<div class="simple-copy"><p>${escapeHtml(item.memo)}</p></div>` : ""}
+        ${item.receiptImage ? `<img class="cost-receipt-preview" src="${escapeHtml(item.receiptImage)}" alt="${escapeHtml(item.receiptName || "レシート")}">` : ""}
         <div class="sheet-actions detail-primary-actions">
           <button class="primary-action compact js-cost-edit" data-cost-id="${escapeHtml(item.id)}" type="button"><i data-lucide="pencil"></i>編集</button>
           <button class="icon-button subtle-icon js-cost-menu" data-cost-id="${escapeHtml(item.id)}" type="button" aria-label="費用のその他操作"><i data-lucide="more-horizontal"></i></button>
@@ -3238,10 +3980,29 @@ function setupPhone(phone, initialTarget = "garage") {
     confirmDangerAction("費用を削除", `${item.title} を削除します。この操作は元に戻せません。`, "削除する", () => deleteCostRecord(costId));
   };
   const deleteCostRecord = (costId) => {
+    recentlyDeletedCost = findCostItem(costId);
+    lastCostUndoAction = "delete";
     costsData = collectCostData().filter((item) => item.id !== costId);
     closeAllSheets();
     persistCosts();
-    showToast("費用記録を削除しました");
+    const toast = phone.querySelector(".toast");
+    if (toast && recentlyDeletedCost) {
+      toast.innerHTML = `費用記録を削除しました <button class="js-cost-undo" type="button">元に戻す</button>`;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.classList.remove("show"); recentlyDeletedCost = null; }, 6000);
+    }
+  };
+  const undoDeleteCost = () => {
+    if (!recentlyDeletedCost) return;
+    const exists = collectCostData().some((item) => item.id === recentlyDeletedCost.id);
+    costsData = exists
+      ? collectCostData().filter((item) => item.id !== recentlyDeletedCost.id)
+      : [recentlyDeletedCost, ...collectCostData()];
+    recentlyDeletedCost = null;
+    persistCosts();
+    showToast(lastCostUndoAction === "create" ? "費用追加を元に戻しました" : "費用記録を復元しました");
+    lastCostUndoAction = "";
   };
 
   const renderComponents = (bikeId = currentBikeId) => {
@@ -3451,6 +4212,10 @@ function setupPhone(phone, initialTarget = "garage") {
       <section class="detail-section">
         <h2>メモ</h2>
         <article class="detail-memo-card"><p>${memo}</p></article>
+      </section>
+      <section class="detail-section detail-album-entry">
+        <div class="detail-section-heading"><h2>アルバム</h2><button class="text-action js-open-bike-album" data-bike-id="${escapeHtml(bikeId)}" type="button">写真を見る</button></div>
+        <p class="detail-album-entry-copy">${albumPhotos.filter((photo) => photo.bikeId === bikeId).length}枚の記録写真</p>
       </section>
     `;
     window.lucide?.createIcons();
@@ -4743,15 +5508,13 @@ function setupPhone(phone, initialTarget = "garage") {
   const bikeFormHtml = (mode, bikeId = "") => {
     const bike = bikes[bikeId] || { name: "", type: "ロード", role: "サブバイク", distance: "", hours: "", image: "" };
     return `
-      <div class="form-grid" data-bike-form="${mode}" data-bike-id="${bikeId}">
-        <label class="form-field"><span>バイク名</span><input name="name" value="${bike.name || ""}" placeholder="例：Termac SL7"></label>
-        ${mode === "add" ? `<label class="form-field"><span>種別</span><select name="type">${["ロード","グラベル","MTB","クロス","その他"].map((v) => `<option ${bike.type === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
-        <label class="form-field"><span>役割</span><select name="role"><option ${bike.role === "メインバイク" ? "selected" : ""}>メインバイク</option><option ${bike.role !== "メインバイク" ? "selected" : ""}>サブバイク</option></select></label>
-        <label class="form-field"><span>総走行距離</span><input name="distance" inputmode="decimal" value="${optionalNumberText(bike.distance)}" placeholder="未入力でも保存できます"></label>
-        <label class="form-field"><span>使用時間</span><input name="hours" inputmode="decimal" value="${optionalNumberText(bike.hours)}" placeholder="未入力でも保存できます"></label>
-        <label class="form-field full"><span>写真URL</span><input name="image" value="${bike.image || ""}" placeholder="未入力ならダミー画像を使用"></label>
+      <div class="form-grid bike-add-form" data-bike-form="${mode}" data-bike-id="${bikeId}">
+        <p class="bike-add-intro">まず名前と種類を登録します。写真やメモは追加後に編集できます。</p>
+        <label class="form-field full"><span>バイク名</span><input name="name" value="${escapeHtml(bike.name || "")}" placeholder="例：Tarmac SL7" autocomplete="off" required></label>
+        <label class="form-field full"><span>種類</span><select name="type">${["ロード","グラベル","MTB","クロス","その他"].map((v) => `<option ${bike.type === v ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        <input name="role" type="hidden" value="サブバイク">
         <div class="sheet-actions full">
-          <button class="primary-action js-save-bike" type="button">${mode === "add" ? "追加する" : "保存する"}</button>
+          <button class="primary-action js-save-bike" type="button">バイクを追加</button>
           <button class="danger-action js-close-sheet" type="button">キャンセル</button>
         </div>
       </div>
@@ -4759,6 +5522,7 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const openBikeForm = (mode, bikeId = currentBikeId) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     openDynamicSheet("bike-form", mode === "add" ? "バイクを追加" : "バイク編集", bikeFormHtml(mode, bikeId), "bike-form-sheet");
   };
 
@@ -4768,17 +5532,23 @@ function setupPhone(phone, initialTarget = "garage") {
     const data = Object.fromEntries([...form.querySelectorAll("input, select")].map((field) => [field.name, field.value.trim()]));
     const mode = form.dataset.bikeForm;
     const bikeId = mode === "add" ? `bike-${Date.now()}` : form.dataset.bikeId;
+    if (!data.name) {
+      form.querySelector('[name="name"]')?.focus();
+      showToast("バイク名を入力してください");
+      return;
+    }
     if (mode === "add") bikeOrder.push(bikeId);
-    if (data.role === "メインバイク") Object.values(bikes).forEach((bike) => { bike.role = "サブバイク"; bike.roleClass = "green"; });
+    const role = data.role || "サブバイク";
+    if (role === "メインバイク") Object.values(bikes).forEach((bike) => { bike.role = "サブバイク"; bike.roleClass = "green"; });
     bikes[bikeId] = {
       ...(bikes[bikeId] || {}),
       name: data.name,
       type: data.type || bikes[bikeId]?.type || "ロード",
-      role: data.role,
-      roleClass: bikeRoleClass(data.role),
+      role,
+      roleClass: bikeRoleClass(role),
       image: data.image || bikes[bikeId]?.image || EMPTY_BIKE_IMAGE,
-      distance: data.distance ? numberText(data.distance) : "",
-      hours: data.hours ? numberText(data.hours) : "",
+      distance: data.distance ? numberText(data.distance) : (bikes[bikeId]?.distance || ""),
+      hours: data.hours ? numberText(data.hours) : (bikes[bikeId]?.hours || ""),
       status: bikes[bikeId]?.status || "",
       statusClass: bikes[bikeId]?.statusClass || "muted",
       monthlyDistance: bikes[bikeId]?.monthlyDistance || "",
@@ -4791,6 +5561,7 @@ function setupPhone(phone, initialTarget = "garage") {
     };
     currentBikeId = bikeId;
     refreshBikeCards();
+    if (activeScreenTarget === "settings-bike-management") renderSettingsBikeManagementScreen();
     setDetailBike(bikeId);
     saveAppData();
     if (!bikes[preferredBikeId]) {
@@ -4807,9 +5578,13 @@ function setupPhone(phone, initialTarget = "garage") {
       bike.role = key === bikeId ? "メインバイク" : "サブバイク";
       bike.roleClass = key === bikeId ? "blue" : "green";
     });
+    preferredBikeId = bikeId;
+    localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId);
+    updateEntryBikeChoice();
     currentBikeId = bikeId;
     refreshBikeCards();
     setDetailBike(bikeId);
+    saveAppData();
     closeAllSheets();
     showToast(message);
   };
@@ -4819,17 +5594,24 @@ function setupPhone(phone, initialTarget = "garage") {
       showToast("最後の1台は削除できません");
       return;
     }
+    const returnToManagement = activeScreenTarget === "settings-bike-edit";
     delete bikes[bikeId];
     bikeOrder = bikeOrder.filter((key) => key !== bikeId);
     currentBikeId = bikeOrder.find((key) => bikes[key]);
     if (preferredBikeId === bikeId) {
-      preferredBikeId = "new-road";
+      preferredBikeId = currentBikeId;
       localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId);
       updateEntryBikeChoice();
     }
+    Object.entries(bikes).forEach(([key, bike]) => {
+      bike.role = key === preferredBikeId ? "メインバイク" : "サブバイク";
+      bike.roleClass = key === preferredBikeId ? "blue" : "green";
+    });
     refreshBikeCards();
+    renderSettingsBikeManagementScreen();
+    saveAppData();
     closeAllSheets();
-    setActiveScreen("garage");
+    setActiveScreen(returnToManagement ? "settings-bike-management" : "garage");
     showToast("バイクを削除しました");
   };
 
@@ -5490,8 +6272,8 @@ function setupPhone(phone, initialTarget = "garage") {
       id: `ride-check-${Date.now()}`,
       type: "post_ride_check",
       target: "maintenance",
-      title: `${rideCheckWeatherLabel(entryState.weather)}走行後のチェック`,
-      body: `${recommendations.join("、")}をおすすめします。`,
+      title: `${rideCheckWeatherLabel(entryState.weather)}の日のライド後チェック`,
+      body: `おすすめのケア：${recommendations.join("、")}`,
       time: "今",
       color: "blue",
       icon: "clipboard-check",
@@ -5499,7 +6281,7 @@ function setupPhone(phone, initialTarget = "garage") {
     });
     saveMaintenanceState();
     renderNotifications();
-    showToast("ライド後チェック通知を作成しました");
+    showToast("ライド後チェックを通知に追加しました");
   };
 
   const buildRideMaintenanceImpact = (ride) => {
@@ -6134,8 +6916,8 @@ function setupPhone(phone, initialTarget = "garage") {
   };
 
   const legacyMaintenanceItemBody = (item) => {
-    if (item.status === "needs_service") return "整備が必要として保存されています。整備したら記録してください。";
-    if (item.status === "pending_check") return "状態を確認してください。問題なければOKにできます。";
+    if (item.status === "needs_service") return "整備が必要な項目です。整備が済んだら記録してください。";
+    if (item.status === "pending_check") return "状態を点検し、問題なければ「確認OK」にしてください。";
     if (item.status === "checked_ok") return item.note || "問題なしとして確認OKです。次回目安まで通知しません。";
     if (item.status === "snoozed") return item.note || "指定したタイミングまで通知しません。";
     return item.note || "整備記録に保存されています。";
@@ -6849,6 +7631,8 @@ function setupPhone(phone, initialTarget = "garage") {
     rides: collectRideData().length,
     maintenanceHistory: maintenanceHistory.length,
     costs: collectCostData().length,
+    albumPhotos: albumPhotos.length,
+    automaticBackups: loadStoredList(AUTO_BACKUPS_KEY, []).length,
   });
 
   const renderBackupSheet = () => {
@@ -6863,17 +7647,43 @@ function setupPhone(phone, initialTarget = "garage") {
       <p>ライド履歴：${stats.rides}件</p>
       <p>整備履歴：${stats.maintenanceHistory}件</p>
       <p>維持費：${stats.costs}件</p>
+      <p>アルバム：${stats.albumPhotos}枚</p>
+      <p>端末内の自動バックアップ：${stats.automaticBackups}/${MAX_AUTO_BACKUPS}世代</p>
     `;
+    const backups = loadStoredList(AUTO_BACKUPS_KEY, []).slice().reverse();
+    const backupList = sheet.querySelector("[data-auto-backup-list]");
+    if (backupList) backupList.innerHTML = backups.length ? `
+      <h3 class="settings-preview-title">端末内バックアップ</h3>
+      <div class="settings-list settings-preview-list">
+        ${backups.map((backup) => {
+          const createdAt = new Date(backup.exportedAt);
+          const reason = backup.reason === "before-reset" ? "初期化前" : backup.reason === "before-restore" ? "復元前" : "日次保存";
+          return `<button class="settings-row js-restore-auto-backup" data-backup-at="${escapeHtml(backup.exportedAt)}" type="button"><i data-lucide="history"></i><div><h3>${createdAt.toLocaleString("ja-JP")}</h3><p>${reason}</p></div><i data-lucide="chevron-right"></i></button>`;
+        }).join("")}
+      </div>
+    ` : "";
+    window.lucide?.createIcons();
+  };
+
+  const restoreAutomaticBackup = (exportedAt) => {
+    const backup = loadStoredList(AUTO_BACKUPS_KEY, []).find((item) => item?.exportedAt === exportedAt);
+    if (!backup?.data) return showToast("バックアップを読み込めません");
+    if (!confirm(`${new Date(exportedAt).toLocaleString("ja-JP")} の状態へ戻します。よろしいですか？`)) return;
+    if (!saveAutomaticBackup("before-restore")) return showToast("現在のデータを保全できなかったため、復元を中止しました");
+    applyImportedData(backup.data);
+    closeAllSheets();
+    showToast("端末内バックアップを復元しました");
   };
 
   const openBackupSheet = () => {
     openDynamicSheet("backup", "データバックアップ", `
       <div class="backup-sheet">
         <div class="simple-copy">
-          <p>登録バイク、整備履歴、ライド履歴、維持費、設定をバックアップできます。</p>
+          <p>登録バイク、整備履歴、ライド履歴、維持費、アルバム、設定をバックアップできます。端末内には1日1回、最大7世代を自動保存します。</p>
           <p>最終バックアップ：<strong data-backup-last>未実行</strong></p>
           <div data-backup-stats></div>
         </div>
+        <div data-auto-backup-list></div>
         <div class="sheet-actions action-stack">
           <button class="primary-action js-export-backup" type="button">バックアップを書き出す</button>
           <button class="primary-action caution-action js-import-backup" type="button">バックアップを読み込む</button>
@@ -6909,24 +7719,29 @@ function setupPhone(phone, initialTarget = "garage") {
     "climb-sl": "タイヤ摩耗と空気圧を確認。",
   }[key] || ""));
   const settingsBikeManagementHtml = () => `
-    <div class="bike-list-sheet bike-management-list settings-preview-sheet settings-fullscreen-sheet">
-      <h3 class="settings-preview-title">登録バイク</h3>
-      <div class="settings-list settings-preview-list">
-        ${orderedBikeEntries().map(([key, bike]) => `
-          <button class="settings-row bike-management-row js-edit-listed-bike" data-bike-id="${key}" type="button">
-            <i data-lucide="list"></i>
-            <div>
-              <h3>${escapeHtml(displayBikeName(key, bike.name))}${key === preferredBikeId ? `<span class="main-pill">メイン</span>` : ""}</h3>
-              <p>ホーム表示中 / ${formatDistance(parseNumber(bike.distance), unitSettings, 0)} / ${bikeManagementNote(key)}</p>
-            </div>
-            <strong class="settings-value settings-row-action">編集<i data-lucide="chevron-right"></i></strong>
-          </button>
-        `).join("")}
-        <button class="settings-row bike-management-add js-add-bike" type="button">
-          <i data-lucide="plus"></i>
-          <div><h3>バイクを追加</h3><p>名前・写真・初期距離を登録</p></div>
-          <i data-lucide="chevron-right"></i>
-        </button>
+    <div class="bike-management-shell settings-fullscreen-sheet">
+      <div class="bike-management-intro">
+        <h2>登録バイク</h2>
+        <p>左のハンドルをドラッグして、ホームの表示順を変更できます。</p>
+      </div>
+      <div class="bike-management-list reorder-list" aria-label="登録バイクの並び順">
+        ${orderedBikeEntries().map(([key, bike]) => {
+          const name = displayBikeName(key, bike.name);
+          const imageSrc = bike.image || EMPTY_BIKE_IMAGE;
+          return `
+            <article class="bike-management-row reorder-item" data-bike-id="${escapeHtml(key)}">
+              <button class="bike-management-handle reorder-handle js-reorder-handle" type="button" aria-label="${escapeHtml(name)}を並び替え">
+                <i data-lucide="grip-vertical"></i>
+              </button>
+              <button class="bike-management-open js-edit-listed-bike" data-bike-id="${escapeHtml(key)}" type="button" aria-label="${escapeHtml(name)}を編集">
+                <span class="bike-management-photo" aria-hidden="true"><img src="${escapeHtml(imageSrc)}" alt=""></span>
+                <span class="bike-management-name"><strong>${escapeHtml(name)}</strong>${key === preferredBikeId ? `<span class="main-pill"><i data-lucide="check"></i>メイン</span>` : ""}</span>
+                <i class="bike-management-chevron" data-lucide="chevron-right" aria-hidden="true"></i>
+              </button>
+            </article>
+          `;
+        }).join("")}
+        <span class="reorder-drop-end" aria-hidden="true"></span>
       </div>
     </div>
   `;
@@ -7094,51 +7909,64 @@ function setupPhone(phone, initialTarget = "garage") {
   const settingsBikeEditHtml = (bikeId = currentBikeId) => {
     const bike = bikes[bikeId] || {};
     const name = displayBikeName(bikeId, bike.name);
-    const distance = optionalNumberText(bike.distance);
-    const status = bikeManagementNote(bikeId);
     const memo = bikeManagementMemo(bikeId);
     const imageSrc = bike.image || EMPTY_BIKE_IMAGE;
+    const isMain = bikeId === preferredBikeId;
     return `
       <section class="bike-edit-panel" data-bike-edit-panel data-bike-id="${escapeHtml(bikeId)}">
-        <h3 class="settings-preview-title">基本情報</h3>
-        <div class="bike-edit-card">
-          <div class="bike-edit-hero">
-            <div>
-              <h2 data-bike-edit-title>${escapeHtml(name)}</h2>
-              <span data-bike-edit-sub>${formatDistance(parseNumber(bike.distance), unitSettings, 0)} / ${escapeHtml(status)}</span>
-            </div>
-          </div>
+        <section class="bike-edit-section bike-edit-photo-section" aria-labelledby="bike-edit-photo-title">
+          <h2 id="bike-edit-photo-title">写真</h2>
           <div class="bike-edit-photo">
             <div class="bike-edit-photo-frame" style="--bike-photo-aspect: ${BIKE_DETAIL_PHOTO_ASPECT}">
               <img data-bike-edit-photo src="${escapeHtml(imageSrc)}" alt="${escapeHtml(name)}">
             </div>
             <div class="bike-edit-photo-actions">
-              <button class="bike-edit-photo-button js-bike-photo-pick" type="button"><i data-lucide="image-plus"></i><span>写真を選択</span></button>
-              <button class="bike-edit-photo-button subtle js-bike-photo-crop-current" type="button"><i data-lucide="crop"></i><span>切り取り</span></button>
+              <button class="bike-edit-photo-button js-bike-photo-pick" type="button"><i data-lucide="image-plus"></i><span>写真を変更</span></button>
+              <button class="bike-edit-photo-button js-bike-photo-crop-current" type="button"><i data-lucide="crop"></i><span>位置を調整</span></button>
             </div>
             <input class="js-bike-photo-file" name="imageFile" type="file" accept="image/*" hidden>
             <input name="image" type="hidden" value="${escapeHtml(imageSrc)}">
           </div>
-          <label class="bike-edit-field">
+        </section>
+
+        <section class="bike-edit-section" aria-labelledby="bike-edit-basic-title">
+          <h2 id="bike-edit-basic-title">基本情報</h2>
+          <label class="bike-edit-field bike-edit-name-field">
             <span>バイク名</span>
-            <input name="name" value="${escapeHtml(name)}">
+            <input name="name" value="${escapeHtml(name)}" autocomplete="off" required>
           </label>
-          <label class="bike-edit-field">
-            <span>現在の総走行距離 km</span>
-            <input name="distance" inputmode="decimal" value="${escapeHtml(distance)}">
+          <label class="bike-edit-main-setting">
+            <span class="bike-edit-main-copy"><strong>メインバイク</strong><small>新しいライドで最初に選択します</small></span>
+            <input class="bike-edit-main-radio" name="preferred" type="radio" value="${escapeHtml(bikeId)}" ${isMain ? "checked" : ""}>
           </label>
-          <label class="bike-edit-field">
-            <span>状態メモ</span>
-            <input name="status" value="${escapeHtml(status)}">
+        </section>
+
+        <section class="bike-edit-section" aria-labelledby="bike-edit-memo-title">
+          <h2 id="bike-edit-memo-title">メモ</h2>
+          <label class="bike-edit-field bike-edit-memo-field">
+            <span class="visually-hidden">メモ</span>
+            <textarea name="memo" placeholder="用途や特徴を自由に記録">${escapeHtml(memo)}</textarea>
           </label>
-          <label class="bike-edit-field">
-            <span>メモ</span>
-            <textarea name="memo">${escapeHtml(memo)}</textarea>
-          </label>
-        </div>
-        <button class="bike-edit-save js-save-bike-management-edit" type="button">保存</button>
+        </section>
+
+        <button class="bike-edit-delete js-confirm-delete" type="button"><i data-lucide="trash-2"></i><span>このバイクを削除</span></button>
       </section>
     `;
+  };
+  const readCostReceiptFile = (input) => {
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return showToast("画像ファイルを選択してください");
+    const form = input.closest(".cost-form-sheet");
+    const reader = new FileReader();
+    reader.onload = () => {
+      form.dataset.receiptImage = String(reader.result || "");
+      form.dataset.receiptName = file.name;
+      const name = form.querySelector("[data-cost-receipt-name]");
+      if (name) name.textContent = `${file.name} を添付しました`;
+    };
+    reader.onerror = () => showToast("レシート画像を読み込めませんでした");
+    reader.readAsDataURL(file);
   };
   const renderSettingsBikeManagementScreen = () => {
     const container = phone.querySelector("[data-settings-bike-management]");
@@ -7162,18 +7990,34 @@ function setupPhone(phone, initialTarget = "garage") {
     const panel = phone.querySelector("[data-bike-edit-panel]");
     const bikeId = panel?.dataset.bikeId;
     if (!panel || !bikes[bikeId]) return;
-    const data = Object.fromEntries([...panel.querySelectorAll("input, textarea")].map((field) => [field.name, field.value.trim()]));
-    if (data.name) bikes[bikeId].name = data.name;
-    bikes[bikeId].distance = data.distance ? numberText(data.distance) : "";
-    bikes[bikeId].status = data.status || "";
+    const nameField = panel.querySelector('[name="name"]');
+    const imageField = panel.querySelector('[name="image"]');
+    const memoField = panel.querySelector('[name="memo"]');
+    const preferredField = panel.querySelector('[name="preferred"]');
+    const name = nameField?.value.trim() || "";
+    if (!name) {
+      nameField?.focus();
+      showToast("バイク名を入力してください");
+      return;
+    }
+    bikes[bikeId].name = name;
     bikes[bikeId].statusClass = bikes[bikeId].statusClass || "muted";
-    bikes[bikeId].image = data.image || bikes[bikeId].image || EMPTY_BIKE_IMAGE;
+    bikes[bikeId].image = imageField?.value || bikes[bikeId].image || EMPTY_BIKE_IMAGE;
+    if (preferredField?.checked) {
+      preferredBikeId = bikeId;
+      localStorage.setItem(PREFERRED_BIKE_KEY, preferredBikeId);
+      Object.entries(bikes).forEach(([key, bike]) => {
+        bike.role = key === bikeId ? "メインバイク" : "サブバイク";
+        bike.roleClass = key === bikeId ? "blue" : "green";
+      });
+      updateEntryBikeChoice();
+    }
     bikeInfoStore[bikeId] = {
       ...(bikeInfoStore[bikeId] || DEFAULT_BIKE_INFO[bikeId] || {}),
       id: bikeId,
       name: bikes[bikeId].name,
       image: bikes[bikeId].image,
-      memo: data.memo || "",
+      memo: memoField?.value.trim() || "",
     };
     currentBikeId = bikeId;
     refreshBikeCards();
@@ -7181,9 +8025,9 @@ function setupPhone(phone, initialTarget = "garage") {
     renderSettingsBikeManagementScreen();
     renderSettingsBikeEditScreen(bikeId);
     saveAppData();
-    showToast("バイク情報を保存しました");
+    showToast("変更を保存しました");
   };
-  const openMainBikePicker = () => openDynamicSheet("main-bike", "メインバイク設定", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<button class="settings-row js-pick-main-bike" data-bike-id="${key}" type="button"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>${bike.distance} km</p></div><i data-lucide="chevron-right"></i></button>`).join("")}</div>`, "bike-list-sheet");
+  const openMainBikePicker = () => openDynamicSheet("main-bike", "メインバイク設定", `<div class="bike-list-sheet">${orderedBikeEntries().map(([key, bike]) => `<button class="settings-row js-pick-main-bike" data-bike-id="${key}" type="button"><i data-lucide="bike"></i><div><h3>${bike.name}</h3><p>新しいライドで最初に選択</p></div><i data-lucide="chevron-right"></i></button>`).join("")}</div>`, "bike-list-sheet");
 
   const entryScreen = () => phone.querySelector('[data-screen="entry"]');
 
@@ -7430,7 +8274,7 @@ function setupPhone(phone, initialTarget = "garage") {
       const rect = item.getBoundingClientRect();
       return y < rect.top + rect.height / 2;
     });
-    return target || doneButton;
+    return target || list.querySelector(".reorder-drop-end") || doneButton;
   };
 
   const placeReorderPlaceholder = (list, placeholder, nextSibling) => {
@@ -7530,6 +8374,32 @@ function setupPhone(phone, initialTarget = "garage") {
   }));
 
   phone.addEventListener("click", (event) => {
+    if (event.target.closest(".js-detail-bike-photo")) return openBikePhotoViewer();
+    const albumEdit = event.target.closest(".js-album-edit");
+    if (albumEdit) {
+      event.preventDefault();
+      event.stopPropagation();
+      return openAlbumEditSheet(albumPhotos.find((photo) => photo.id === albumEdit.closest("[data-album-id]")?.dataset.albumId));
+    }
+    if (event.target.closest(".js-album-add, .js-album-empty-add")) return phone.querySelector(".js-album-file")?.click();
+    const albumFilter = event.target.closest("[data-album-bike]");
+    if (albumFilter) {
+      albumBikeFilter = albumFilter.dataset.albumBike || "all";
+      return renderAlbum();
+    }
+    const albumDetail = event.target.closest(".js-album-detail");
+    if (albumDetail) return openAlbumDetailSheet(albumPhotos.find((photo) => photo.id === albumDetail.closest("[data-album-id]")?.dataset.albumId));
+    if (event.target.closest(".js-album-edit-sheet")) {
+      const photo = albumPhotos.find((item) => item.id === event.target.closest(".js-album-edit-sheet").dataset.albumId);
+      return openAlbumEditSheet(photo);
+    }
+    if (event.target.closest(".js-album-save-edit")) return saveAlbumEdit();
+    if (event.target.closest(".js-album-delete")) return deleteAlbumPhoto();
+    if (event.target.closest(".js-open-bike-album")) {
+      albumBikeFilter = event.target.closest(".js-open-bike-album").dataset.bikeId || "all";
+      setActiveScreen("album");
+      return renderAlbum();
+    }
     const bikeFilterMore = event.target.closest(".bike-filter-more");
     if (bikeFilterMore) {
       const overflow = bikeFilterMore.closest(".bike-filter-overflow");
@@ -7580,6 +8450,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-cost-info")) return openSimpleInfoSheet("costInfo");
     if (event.target.closest(".js-ride-info")) return openSimpleInfoSheet("rideInfo");
     if (event.target.closest(".js-cost-add")) return openCostRecordSheet();
+    if (event.target.closest(".js-cost-undo")) return undoDeleteCost();
     if (event.target.closest(".js-save-cost")) return saveCostRecord();
     if (event.target.closest(".js-cost-edit")) { const id = event.target.closest(".js-cost-edit").dataset.costId; closeAllSheets(); return openCostRecordSheet(id); }
     if (event.target.closest(".js-cost-duplicate")) { const id = event.target.closest(".js-cost-duplicate").dataset.costId; closeAllSheets(); return openCostRecordSheet(id, true); }
@@ -7609,13 +8480,15 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-save-units")) return persistUnitSettings();
     if (event.target.closest(".js-export-backup")) return exportBackup();
     if (event.target.closest(".js-import-backup")) return phone.querySelector(".js-backup-file")?.click();
+    const automaticBackup = event.target.closest(".js-restore-auto-backup");
+    if (automaticBackup) return restoreAutomaticBackup(automaticBackup.dataset.backupAt);
     if (event.target.closest(".js-strava-connect")) return connectStrava();
     if (event.target.closest(".js-strava-sync-now")) return syncStravaActivities();
     if (event.target.closest(".js-strava-disconnect")) return disconnectStrava();
     if (event.target.closest(".js-save-strava-gear-map")) return saveStravaGearMapSelections();
     if (event.target.closest(".js-reset-data")) {
       if (!confirm("すべてのデータを削除します。この操作は元に戻せません。よろしいですか？")) return;
-      resetAppData();
+      if (!resetAppData()) return showToast("現在のデータを保全できなかったため、初期化を中止しました");
       closeAllSheets();
       return showToast("データを初期化しました");
     }
@@ -7707,7 +8580,7 @@ function setupPhone(phone, initialTarget = "garage") {
     if (event.target.closest(".js-maintenance-detail")) return openMaintenanceCheckSheet(event.target.closest(".js-maintenance-detail").dataset.itemId);
     if (event.target.closest(".js-maintenance-check")) return openMaintenanceCheckSheet(event.target.closest(".js-maintenance-check").dataset.itemId);
     if (event.target.closest(".js-maintenance-snooze")) return openSnoozeSheet(event.target.closest(".js-maintenance-snooze").dataset.itemId);
-    if (event.target.closest(".js-maintenance-service")) return markMaintenanceNeedsService(event.target.closest(".js-maintenance-service").dataset.itemId, "整備が必要として保存");
+    if (event.target.closest(".js-maintenance-service")) return markMaintenanceNeedsService(event.target.closest(".js-maintenance-service").dataset.itemId, "整備が必要");
     if (event.target.closest(".js-maintenance-complete")) return completeMaintenanceItem(event.target.closest(".js-maintenance-complete").dataset.itemId);
     if (event.target.closest(".js-home-check")) return setActiveScreen("maintenance");
     if (event.target.closest(".js-home-snooze")) {
@@ -7783,6 +8656,15 @@ function setupPhone(phone, initialTarget = "garage") {
       return showToast(`${NOTIFICATION_SETTING_LABELS[key] || "通知"}を${stateText}にしました`);
     }
 
+    const notificationTimingRow = event.target.closest("[data-notification-timing]");
+    if (notificationTimingRow) {
+      notificationSettings.deliveryTiming = notificationTimingRow.dataset.notificationTiming === "immediate" ? "immediate" : "scheduled";
+      saveNotificationSettings();
+      updateNotificationSettingsUi();
+      renderNotifications();
+      return showToast(notificationSettings.deliveryTiming === "immediate" ? "確定したタイミングで通知します" : "指定時刻に通知します");
+    }
+
     if (event.target.closest(".js-notify-time-save")) {
       const input = event.target.closest(".bottom-sheet")?.querySelector("[name='notifyTime']");
       notificationSettings.notifyTime = input?.value || DEFAULT_NOTIFICATION_SETTINGS.notifyTime;
@@ -7790,7 +8672,7 @@ function setupPhone(phone, initialTarget = "garage") {
       updateNotificationSettingsUi();
       renderNotifications();
       closeAllSheets();
-      return showToast("通知時間を更新しました");
+      return showToast("通知時刻を更新しました");
     }
 
     const setting = event.target.closest("[data-setting]");
@@ -7805,7 +8687,7 @@ function setupPhone(phone, initialTarget = "garage") {
       if (type === "units") return openUnitSettingsSheet();
       if (type === "backup") return openBackupSheet();
       if (type === "theme") return choiceSheet("theme", "表示テーマ", "theme", THEME_OPTIONS, "表示テーマを更新しました");
-      if (type === "notify-time") return openDynamicSheet("notify-time", "通知時間", `<div class="form-grid"><label class="form-field"><span>通知時間</span><input name="notifyTime" type="time" value="${escapeHtml(notificationSettings.notifyTime || DEFAULT_NOTIFICATION_SETTINGS.notifyTime)}"></label><button class="primary-action js-notify-time-save" type="button">保存する</button></div>`, "settings-modal simple-info-sheet");
+      if (type === "notify-time") return openDynamicSheet("notify-time", "通知を受け取る時刻", `<div class="form-grid notification-time-sheet"><p class="notification-time-help">オンにした通知は、必要なお知らせがある日にこの時刻ごろ届きます。</p><label class="form-field"><span>時刻</span><input name="notifyTime" type="time" value="${escapeHtml(notificationSettings.notifyTime || DEFAULT_NOTIFICATION_SETTINGS.notifyTime)}"></label><button class="primary-action js-notify-time-save" type="button">この時刻に設定</button></div>`, "settings-modal simple-info-sheet");
       return openSimpleInfoSheet(type);
     }
 
@@ -7931,14 +8813,50 @@ function setupPhone(phone, initialTarget = "garage") {
     const rideDelete = event.target.closest(".js-ride-delete");
     if (rideDelete) return deleteRide(rideDelete.dataset.rideId);
 
+    if (event.target.closest(".js-cost-search-clear")) {
+      const searchInput = phone.querySelector('.screen[data-screen="costs"] .cost-search input');
+      if (searchInput) searchInput.value = "";
+      return setCostView(costViewFilter);
+    }
+    if (event.target.closest(".js-cost-filters-clear")) {
+      const searchInput = phone.querySelector('.screen[data-screen="costs"] .cost-search input');
+      if (searchInput) searchInput.value = "";
+      resetCostRecordFilters();
+      return setCostView("all");
+    }
+    const costFilterRemove = event.target.closest("[data-cost-filter-remove]");
+    if (costFilterRemove) {
+      const filter = costFilterRemove.dataset.costFilterRemove;
+      if (filter === "bike") costViewFilter = "all";
+      if (filter === "category") costRecordCategoryFilter = "all";
+      if (filter === "part") costRecordFilters.part = "all";
+      if (filter === "month") {
+        costRecordFilters.month = 0;
+        selectedCostOverviewMonth = null;
+      }
+      if (filter === "amount") {
+        costRecordFilters.min = "";
+        costRecordFilters.max = "";
+      }
+      return setCostView(costViewFilter);
+    }
     if (event.target.closest(".js-cost-filter-trigger")) return openCostRecordFilterSheet();
+    if (event.target.closest(".js-cost-sort")) {
+      const order = ["date-desc", "date-asc", "amount-desc", "amount-asc"];
+      costRecordSort = order[(order.indexOf(costRecordSort) + 1) % order.length];
+      const button = event.target.closest(".js-cost-sort");
+      button.setAttribute("aria-label", `並び替え：${costRecordSort === "date-desc" ? "新しい順" : "金額が高い順"}`);
+      return setCostView(costViewFilter);
+    }
     const costFilterChoice = event.target.closest("[data-cost-filter-choice]");
     if (costFilterChoice) {
       const group = costFilterChoice.dataset.costFilterChoice;
       costFilterChoice.closest(".cost-filter-options")?.querySelectorAll("[data-cost-filter-choice]").forEach((button) => {
         button.classList.toggle("active", button === costFilterChoice);
+        button.setAttribute("aria-pressed", String(button === costFilterChoice));
       });
       costFilterChoice.closest(".cost-filter-sheet-body")?.setAttribute(`data-${group}`, costFilterChoice.dataset.value || "all");
+      updateCostFilterPreview(costFilterChoice.closest(".cost-filter-sheet-body"));
       return;
     }
     if (event.target.closest(".js-cost-filter-reset")) {
@@ -7947,12 +8865,25 @@ function setupPhone(phone, initialTarget = "garage") {
       sheet?.querySelectorAll('[data-cost-filter-choice="bike"]').forEach((button) => button.classList.toggle("active", button.dataset.value === "all"));
       sheet?.setAttribute("data-category", "all");
       sheet?.setAttribute("data-bike", "all");
+      sheet?.setAttribute("data-part", "all");
+      sheet?.setAttribute("data-month", "0");
+      sheet?.querySelectorAll('[data-cost-filter-choice="part"]').forEach((button) => button.classList.toggle("active", button.dataset.value === "all"));
+      sheet?.querySelectorAll('[data-cost-filter-choice="month"]').forEach((button) => button.classList.toggle("active", button.dataset.value === "0"));
+      sheet?.querySelectorAll("[data-cost-filter-choice]").forEach((button) => button.setAttribute("aria-pressed", String(button.classList.contains("active"))));
+      sheet?.querySelectorAll('[name="costMin"], [name="costMax"]').forEach((input) => { input.value = ""; });
+      updateCostFilterPreview(sheet);
       return;
     }
     if (event.target.closest(".js-cost-filter-apply")) {
       const sheet = event.target.closest(".cost-filter-sheet-body");
-      costRecordCategoryFilter = sheet?.querySelector('[data-cost-filter-choice="category"].active')?.dataset.value || "all";
-      costViewFilter = sheet?.querySelector('[data-cost-filter-choice="bike"].active')?.dataset.value || "all";
+      const filters = costFilterStateFromSheet(sheet);
+      if (filters.min && filters.max && Number(filters.min) > Number(filters.max)) return updateCostFilterPreview(sheet);
+      costRecordCategoryFilter = filters.category;
+      costViewFilter = filters.bike;
+      costRecordFilters.part = filters.part;
+      costRecordFilters.month = filters.month;
+      costRecordFilters.min = filters.min;
+      costRecordFilters.max = filters.max;
       closeAllSheets();
       return setCostView(costViewFilter);
     }
@@ -7961,13 +8892,34 @@ function setupPhone(phone, initialTarget = "garage") {
     const costRecordCategory = event.target.closest("[data-cost-record-category]");
     if (costRecordCategory) {
       costRecordCategoryFilter = costRecordCategory.dataset.costRecordCategory || "all";
+      costRecordFilters = { part: "all", min: "", max: "", month: 0 };
+      costSection = "records";
+      return setCostView(costViewFilter);
+    }
+    const costRecordBike = event.target.closest("[data-cost-record-bike]");
+    if (costRecordBike) {
+      costViewFilter = costRecordBike.dataset.costRecordBike || "all";
+      costRecordCategoryFilter = "all";
+      costRecordFilters = { part: "all", min: "", max: "", month: 0 };
+      costSection = "records";
+      return setCostView(costViewFilter);
+    }
+    const costRecordPart = event.target.closest("[data-cost-record-part]");
+    if (costRecordPart) {
+      costRecordCategoryFilter = "all";
+      costRecordFilters = { part: "all", min: "", max: "", month: 0 };
+      costRecordFilters.part = costRecordPart.dataset.costRecordPart || "all";
+      costSection = "records";
+      return setCostView(costViewFilter);
+    }
+    const breakdownTab = event.target.closest("[data-cost-breakdown]");
+    if (breakdownTab) {
+      costBreakdownMode = breakdownTab.dataset.costBreakdown || "bike";
       return setCostView(costViewFilter);
     }
     const costSectionTab = event.target.closest("[data-cost-section]");
     if (costSectionTab) {
-      costSection = costSectionTab.dataset.costSection || "overview";
-      if (costSection !== "analysis") costAnalysisView = "menu";
-      return setCostView(costViewFilter);
+      return setCostSection(costSectionTab.dataset.costSection || "overview");
     }
     const costAnalysisButton = event.target.closest("[data-cost-analysis]");
     if (costAnalysisButton) {
@@ -7991,9 +8943,9 @@ function setupPhone(phone, initialTarget = "garage") {
     const costOverviewMonthButton = event.target.closest("[data-cost-overview-month]");
     if (costOverviewMonthButton) {
       const clickedMonth = Math.max(1, Math.min(12, Number(costOverviewMonthButton.dataset.costOverviewMonth) || Number(todayISO().slice(5, 7))));
-      selectedCostOverviewMonth = selectedCostOverviewMonth === clickedMonth ? null : clickedMonth;
-      costSection = "overview";
-      costAnalysisView = "menu";
+      costRecordFilters.month = clickedMonth;
+      selectedCostOverviewMonth = clickedMonth;
+      costSection = "records";
       return setCostView(costViewFilter);
     }
     if (event.target.closest("[data-cost-mode-menu]")) {
@@ -8010,7 +8962,11 @@ function setupPhone(phone, initialTarget = "garage") {
     }
     const costYear = event.target.closest("[data-cost-year]");
     if (costYear) {
-      costViewYear += Number(costYear.dataset.costYear || 0);
+      const currentYear = Number(todayISO().slice(0, 4));
+      costViewYear = Math.min(currentYear, costViewYear + Number(costYear.dataset.costYear || 0));
+      const latestMonth = costViewYear === currentYear ? Number(todayISO().slice(5, 7)) : 12;
+      if (Number(costRecordFilters.month) > latestMonth) costRecordFilters.month = 0;
+      selectedCostOverviewMonth = null;
       return setCostView(costViewFilter);
     }
     const historyFilter = event.target.closest("[data-history-filter]");
@@ -8199,6 +9155,14 @@ function setupPhone(phone, initialTarget = "garage") {
     if (customWheel) return syncCustomPeriodFromWheel(customWheel.dataset.bound);
     const bikePhotoFile = event.target.closest(".js-bike-photo-file");
     if (bikePhotoFile) return readBikePhotoFile(bikePhotoFile);
+    const albumFile = event.target.closest(".js-album-file");
+    if (albumFile) {
+      addAlbumPhotos(albumFile.files);
+      albumFile.value = "";
+      return;
+    }
+    const costReceiptFile = event.target.closest(".js-cost-receipt-file");
+    if (costReceiptFile) return readCostReceiptFile(costReceiptFile);
     const input = event.target.closest(".js-backup-file");
     if (!input) return;
     importBackup(input.files?.[0]);
@@ -8220,6 +9184,9 @@ function setupPhone(phone, initialTarget = "garage") {
     const bikePhotoZoom = event.target.closest(".js-bike-photo-zoom");
     if (bikePhotoZoom) return setBikePhotoCropZoom(bikePhotoZoom.value);
     if (event.target.closest(".js-ride-search")) renderRideList();
+    if (event.target.closest(".cost-search input")) setCostView(costViewFilter);
+    const costFilterAmount = event.target.closest('.cost-filter-sheet [name="costMin"], .cost-filter-sheet [name="costMax"]');
+    if (costFilterAmount) updateCostFilterPreview(costFilterAmount.closest(".cost-filter-sheet-body"));
     if (event.target.closest('[data-screen="entry"] input, [data-screen="entry"] textarea')) updateEntrySummary();
     const saleField = event.target.closest("[data-sale-field]");
     if (saleField) {
@@ -8232,11 +9199,20 @@ function setupPhone(phone, initialTarget = "garage") {
 
   phone.addEventListener("search", (event) => {
     if (event.target.closest(".js-ride-search")) renderRideList();
+    if (event.target.closest(".cost-search input")) setCostView(costViewFilter);
+  });
+
+  phone.addEventListener("input", (event) => {
+    const search = event.target.closest(".js-album-search");
+    if (!search) return;
+    albumSearch = search.value.trim();
+    renderAlbum();
   });
 
   phone.addEventListener("pointerdown", (event) => {
     if (event.target.closest(".js-bike-photo-crop-frame")) return startBikePhotoCropDrag(event);
     if (startMainTabSwipe(event)) return;
+    if (startCostSwipe(event)) return;
     const detailScreen = event.target.closest('[data-screen="detail"].active');
     const startedOnDetailTabs = Boolean(event.target.closest(".detail-tabs"));
     const isInteractive = event.target.closest("button, a, input, select, textarea, .bottom-sheet, .modal-backdrop") && !startedOnDetailTabs;
@@ -8308,6 +9284,7 @@ function setupPhone(phone, initialTarget = "garage") {
   phone.addEventListener("pointermove", (event) => {
     moveBikePhotoCrop(event);
     updateMainTabSwipe(event);
+    updateCostSwipe(event);
     updateDetailSwipePreview(event);
     moveDraggedBike(event);
   });
@@ -8322,6 +9299,7 @@ function setupPhone(phone, initialTarget = "garage") {
   phone.addEventListener("pointerup", (event) => {
     finishBikePhotoCropDrag(event);
     finishMainTabSwipe(event);
+    finishCostSwipe(event);
     if (detailSwipe?.pointerId === event.pointerId) {
       const dx = event.clientX - detailSwipe.x;
       const dy = event.clientY - detailSwipe.y;
@@ -8345,6 +9323,7 @@ function setupPhone(phone, initialTarget = "garage") {
   phone.addEventListener("pointercancel", (event) => {
     finishBikePhotoCropDrag(event);
     finishMainTabSwipe(event);
+    finishCostSwipe(event, true);
     if (detailSwipe?.pointerId === event.pointerId) {
       resetDetailSwipePreview();
       if (phone.hasPointerCapture?.(event.pointerId)) phone.releasePointerCapture(event.pointerId);
@@ -8364,6 +9343,25 @@ function setupPhone(phone, initialTarget = "garage") {
   window.addEventListener("resize", scheduleBikeFilterLayout);
   loadAppData();
   saveAppData();
+  if (!phone.classList.contains("story-phone")) {
+    saveAutomaticBackup("daily");
+    window.addEventListener("storage", (event) => {
+      if (event.key !== DATA_SAVED_AT_KEY || !event.newValue) return;
+      loadAppData();
+      if (!bikes[currentBikeId]) currentBikeId = preferredBikeId;
+      redrawAppData();
+    });
+    window.addEventListener("pagehide", () => {
+      saveAppData();
+      saveAutomaticBackup("daily");
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        saveAppData();
+        saveAutomaticBackup("daily");
+      }
+    });
+  }
   attachDeviceNotificationListener();
   applyTheme(themeMode);
   updateGarageNameDisplay();
